@@ -26,6 +26,8 @@ class Settings(BaseSettings):
 
     # ---- App ----
     app_env: Literal["local", "staging", "production"] = "local"
+    # Frontend origins allowed to call this API (browser CORS). Comma-separated, no trailing slash.
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     # ---- OTP provider: switch with OTP_PROVIDER in .env, no code change ----
     otp_provider: Literal["fake", "2factor"] = "fake"
@@ -96,8 +98,14 @@ class Settings(BaseSettings):
     def otp_country_codes(self) -> list[str]:
         return [c.strip() for c in self.otp_allowed_country_codes.split(",") if c.strip()]
 
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+
     @model_validator(mode="after")
     def check_otp_provider(self):
+        if self.app_env == "production" and "*" in self.cors_origin_list:
+            raise ValueError("CORS_ORIGINS must list exact origins (no *) when APP_ENV=production")
         if self.otp_provider == "2factor" and not self.twofactor_api_key:
             raise ValueError("OTP_PROVIDER=2factor needs: TWOFACTOR_API_KEY")
         if self.app_env == "production" and self.supabase_url.startswith("http://"):

@@ -33,3 +33,23 @@ def test_production_needs_https():
     with pytest.raises(ValidationError):
         Settings(**BASE, supabase_url="http://localhost:54321", app_env="production",
                  otp_provider="2factor", twofactor_api_key="k")
+
+
+def test_cors_origin_list_parsing():
+    s = Settings(**BASE, supabase_url="https://abcd.supabase.co",
+                 cors_origins=" https://a.com/ , https://b.com ,")
+    assert s.cors_origin_list == ["https://a.com", "https://b.com"]
+
+
+def test_production_rejects_wildcard_cors():
+    with pytest.raises(ValidationError):
+        Settings(**BASE, supabase_url="https://abcd.supabase.co", app_env="production",
+                 otp_provider="2factor", twofactor_api_key="k", cors_origins="*")
+
+
+def test_cors_header_for_allowed_origin():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    r = TestClient(app).options("/health", headers={
+        "Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET"})
+    assert r.headers["access-control-allow-origin"] == "http://localhost:3000"

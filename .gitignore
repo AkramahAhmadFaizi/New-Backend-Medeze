@@ -60,3 +60,8 @@ supabase/.temp/
 # one-off install scripts from Claude
 update-*.ps1
 *.patch
+
+# ---- Leftovers from merges/edits ----
+*.bak
+*.orig
+*.rej
