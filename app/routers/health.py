@@ -3,10 +3,19 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from postgrest.exceptions import APIError
 
+from app.config import get_settings
 from app.db import get_supabase
 from app.medisina.client import MedisinaError, get_medisina
 
 router = APIRouter(prefix="/health", tags=["health"])
+
+
+def _error(status_code: int, key: str, detail: dict) -> JSONResponse:
+    """Error detail is shown only outside production (it can leak internals)."""
+    body = {key: "error"}
+    if get_settings().app_env != "production":
+        body.update(detail)
+    return JSONResponse(status_code=status_code, content=body)
 
 
 @router.get("")
@@ -22,16 +31,9 @@ def health_db():
         get_supabase().table("clients").select("id").limit(1).execute()
         return {"database": "ok"}
     except APIError as e:
-        # Dev-only detail so you can diagnose. Remove details before deploying.
-        return JSONResponse(
-            status_code=503,
-            content={"database": "error", "code": e.code, "message": e.message},
-        )
+        return _error(503, "database", {"code": e.code, "message": e.message})
     except Exception as e:  # network errors, bad URL, etc.
-        return JSONResponse(
-            status_code=503,
-            content={"database": "error", "message": f"{type(e).__name__}: {e}"},
-        )
+        return _error(503, "database", {"message": f"{type(e).__name__}: {e}"})
 
 
 @router.get("/medisina")
@@ -41,9 +43,5 @@ def health_medisina():
         get_medisina().ensure_logged_in()
         return {"medisina": "ok"}
     except MedisinaError as e:
-        # Dev-only detail so you can diagnose. Remove details before deploying.
-        return JSONResponse(
-            status_code=503,
-            content={"medisina": "error", "upstream_status": e.upstream_status,
-                     "code": e.code, "message": e.message},
-        )
+        return _error(503, "medisina", {"upstream_status": e.upstream_status,
+                                        "code": e.code, "message": e.message})
