@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     # ---- App ----
     app_env: Literal["local", "staging", "production"] = "local"
     # Frontend origins allowed to call this API (browser CORS). Comma-separated, no trailing slash.
-    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+    cors_origins: str = "http://localhost:3000,http://localhost:5173,https://platform-medeze.netlify.app, https://medeze.me, https://akramah.in"
 
     # ---- OTP provider: switch with OTP_PROVIDER in .env, no code change ----
     otp_provider: Literal["fake", "2factor"] = "fake"
