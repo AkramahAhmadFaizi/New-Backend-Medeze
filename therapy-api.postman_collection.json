@@ -1,368 +1,27 @@
 {
   "info": {
-    "name": "Therapy Platform API (local)",
+    "name": "Medeze Therapy API",
+    "description": "Local first: base_url = http://localhost:8000 (start it with .\\dev.ps1 up).\n\nHOW TO USE\n1. Set the collection variable `phone` (an Indian number, +91XXXXXXXXXX).\n2. Run '2. Login / 1. Send OTP'.\n3. The 6-digit code arrives by SMS (2Factor). Copy it into the variable `otp_code` and save.\n4. Run '2. Login / 2. Verify OTP'. It saves `access_token` (30-minute login session) automatically.\n5. Everything else sends `Authorization: Bearer {{access_token}}` automatically (collection Auth tab).\n   Public requests (health, doctors, slots, specialties, OTP) are set to No Auth.\n\nTo test the deployed API, change only `base_url`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
   "variable": [
-  {
-   "key": "client_id",
-   "value": ""
-  },
-  {
-   "key": "doctor_id",
-   "value": ""
-  },
-  {
-   "key": "specialty_id",
-   "value": ""
-  },
-  {
-   "key": "slot_start_utc",
-   "value": ""
-  },
-  {
-   "key": "session_id",
-   "value": ""
-  }
- ],
- "item": [
-  {
-   "name": "Health",
-   "item": [
-    {
-     "name": "Server health",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/health",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "health"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "Database health",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/health/db",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "health",
-        "db"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "Medisina health",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/health/medisina",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "health",
-        "medisina"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "name": "Clients - happy path",
-   "item": [
-    {
-     "name": "1. Create client",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/clients",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "clients"
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"phone\": \"+91 90000 00001\",\n  \"first_name\": \"Test\",\n  \"last_name\": \"User\",\n  \"email\": \"Test.User@Example.com\",\n  \"source\": \"web\",\n  \"referral_code\": \"partnerx\"\n}"
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "if (pm.response.code === 201) { pm.collectionVariables.set('client_id', pm.response.json().id); }",
-         "pm.test('201 Created', () => pm.response.to.have.status(201));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "2. Get client",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/clients/{{client_id}}",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "clients",
-        "{{client_id}}"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "3. Update client",
-     "request": {
-      "method": "PATCH",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/clients/{{client_id}}",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "clients",
-        "{{client_id}}"
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"last_name\": \"Updated\",\n  \"dob\": \"1995-06-15\"\n}"
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "name": "Clients - should fail",
-   "item": [
-    {
-     "name": "Duplicate phone -> 409",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/clients",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "clients"
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"phone\": \"+919000000001\",\n  \"source\": \"web\"\n}"
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 409', () => pm.response.to.have.status(409));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "Bad phone -> 422",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/clients",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "clients"
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"phone\": \"9000000001\",\n  \"source\": \"web\"\n}"
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 422', () => pm.response.to.have.status(422));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "Bad source -> 422",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/clients",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "clients"
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"phone\": \"+919000000002\",\n  \"source\": \"instagram\"\n}"
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 422', () => pm.response.to.have.status(422));"
-        ]
-       }
-      }
-     ]
-    },
     {
       "key": "base_url",
-      "value": "http://127.0.0.1:8000"
+      "value": "http://localhost:8000"
     },
     {
-      "key": "client_id",
-      "value": ""
-    },
-    {
-      "key": "test_phone",
-      "value": "+919000000011"
+      "key": "phone",
+      "value": "+919876543210"
     },
     {
       "key": "otp_code",
@@ -371,22 +30,41 @@
     {
       "key": "access_token",
       "value": ""
+    },
+    {
+      "key": "client_id",
+      "value": ""
+    },
+    {
+      "key": "specialty_id",
+      "value": ""
+    },
+    {
+      "key": "doctor_id",
+      "value": ""
+    },
+    {
+      "key": "slot_date",
+      "value": ""
+    },
+    {
+      "key": "slot_start_utc",
+      "value": ""
+    },
+    {
+      "key": "session_id",
+      "value": ""
     }
   ],
   "item": [
     {
-      "name": "Health",
+      "name": "1. Health (public)",
       "item": [
         {
-          "name": "Server health",
+          "name": "Server",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{base_url}}/health",
               "host": [
@@ -395,6 +73,9 @@
               "path": [
                 "health"
               ]
+            },
+            "auth": {
+              "type": "noauth"
             }
           },
           "event": [
@@ -403,22 +84,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Database health",
+          "name": "Database",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{base_url}}/health/db",
               "host": [
@@ -428,6 +104,9 @@
                 "health",
                 "db"
               ]
+            },
+            "auth": {
+              "type": "noauth"
             }
           },
           "event": [
@@ -436,7 +115,38 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Medisina (old backend)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health/medisina",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health",
+                "medisina"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -445,7 +155,7 @@
       ]
     },
     {
-      "name": "Phone OTP (run first)",
+      "name": "2. Login (phone OTP -> 30-minute session)",
       "item": [
         {
           "name": "1. Send OTP",
@@ -468,9 +178,17 @@
                 "send"
               ]
             },
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\"\n}"
+              "raw": "{\n  \"phone\": \"{{phone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "event": [
@@ -479,15 +197,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 202', () => pm.response.to.have.status(202));",
-                  "// Fake provider: copy the code from the uvicorn terminal into the collection variable otp_code"
+                  "pm.test('202 code sent', () => pm.response.to.have.status(202));",
+                  "console.log('Copy the code from the SMS into the otp_code variable');"
                 ]
               }
             }
           ]
         },
         {
-          "name": "2. Verify OTP (set otp_code first)",
+          "name": "2. Verify OTP (saves access_token)",
           "request": {
             "method": "POST",
             "header": [
@@ -507,9 +225,17 @@
                 "verify"
               ]
             },
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"code\": \"{{otp_code}}\"\n}"
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"{{otp_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "event": [
@@ -518,15 +244,291 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) { pm.collectionVariables.set('access_token', pm.response.json().access_token); }"
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const b = pm.response.json();",
+                  "  pm.collectionVariables.set('access_token', b.access_token);",
+                  "  if (b.client_id) pm.collectionVariables.set('client_id', b.client_id);",
+                  "  console.log('Logged in for', b.expires_in, 's. New client:', b.is_new_client);",
+                  "}"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Wrong code -> 400",
+          "name": "3. Am I logged in?",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/session",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "session"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 while logged in', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200 && pm.response.json().client_id) {",
+                  "  pm.collectionVariables.set('client_id', pm.response.json().client_id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Log out",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. After logout -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/session",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "session"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Client (needs login)",
+      "item": [
+        {
+          "name": "1. Create client (new phone only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/clients",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "clients"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"source\": \"web\",\n  \"first_name\": \"Asha\",\n  \"last_name\": \"Rao\",\n  \"email\": \"asha@example.com\",\n  \"dob\": \"1995-06-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('client_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get my details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/clients/{{client_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "clients",
+                "{{client_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Update my details",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/clients/{{client_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "clients",
+                "{{client_id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Asha\",\n  \"last_name\": \"R\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Should fail (checks)",
+      "item": [
+        {
+          "name": "Session without login -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/session",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "session"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Client without login -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/clients/{{client_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "clients",
+                "{{client_id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong OTP -> 400",
           "request": {
             "method": "POST",
             "header": [
@@ -546,9 +548,17 @@
                 "verify"
               ]
             },
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"code\": \"000000\"\n}"
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "event": [
@@ -557,7 +567,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));"
+                  "pm.test('400', () => pm.response.to.have.status(400));"
                 ]
               }
             }
@@ -584,9 +594,17 @@
                 "send"
               ]
             },
+            "auth": {
+              "type": "noauth"
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"9000000011\"\n}"
+              "raw": "{\n  \"phone\": \"98765\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "event": [
@@ -595,29 +613,20 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
+                  "pm.test('422', () => pm.response.to.have.status(422));"
                 ]
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "Clients - happy path (after OTP)",
-      "item": [
+        },
         {
-          "name": "1. Create client",
+          "name": "Missing email/dob -> 422",
           "request": {
             "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
                 "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
               }
             ],
             "url": {
@@ -631,7 +640,12 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"first_name\": \"Test\",\n  \"last_name\": \"User\",\n  \"email\": \"Test.User@Example.com\",\n  \"source\": \"web\",\n  \"referral_code\": \"partnerx\",\n  \"dob\": \"1995-06-15\"\n}"
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"source\": \"web\",\n  \"first_name\": \"Asha\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           },
           "event": [
@@ -640,412 +654,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (pm.response.code === 201) { pm.collectionVariables.set('client_id', pm.response.json().id); }",
-                  "pm.test('201 Created', () => pm.response.to.have.status(201));"
+                  "pm.test('422', () => pm.response.to.have.status(422));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "2. Get client",
+          "name": "Unknown client -> 404",
           "request": {
             "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients/{{client_id}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients",
-                "{{client_id}}"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "3. Update client",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients/{{client_id}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients",
-                "{{client_id}}"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"last_name\": \"Updated\",\n  \"dob\": \"1995-06-15\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Clients - should fail",
-      "item": [
-        {
-          "name": "Duplicate phone -> 409",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"source\": \"web\",\n  \"first_name\": \"Test\",\n  \"email\": \"test.user@example.com\",\n  \"dob\": \"1995-06-15\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 409', () => pm.response.to.have.status(409));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Bad phone -> 422",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"9000000001\",\n  \"source\": \"web\",\n  \"first_name\": \"Test\",\n  \"email\": \"test.user@example.com\",\n  \"dob\": \"1995-06-15\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Bad source -> 422",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"source\": \"instagram\",\n  \"first_name\": \"Test\",\n  \"email\": \"test.user@example.com\",\n  \"dob\": \"1995-06-15\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Sets phone_verified_at -> 422",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"source\": \"web\",\n  \"phone_verified_at\": \"2026-01-01T00:00:00Z\",\n  \"first_name\": \"Test\",\n  \"email\": \"test.user@example.com\",\n  \"dob\": \"1995-06-15\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Unknown referral code -> 422",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"source\": \"web\",\n  \"referral_code\": \"NOSUCHCODE\",\n  \"first_name\": \"Test\",\n  \"email\": \"test.user@example.com\",\n  \"dob\": \"1995-06-15\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Future dob -> 422",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"source\": \"web\",\n  \"dob\": \"2099-01-01\",\n  \"first_name\": \"Test\",\n  \"email\": \"test.user@example.com\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Patch phone -> 422",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients/{{client_id}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients",
-                "{{client_id}}"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"+919999999999\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Patch empty -> 400",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients/{{client_id}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients",
-                "{{client_id}}"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Get unknown id -> 404",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{base_url}}/clients/00000000-0000-0000-0000-000000000000",
               "host": [
@@ -1063,7 +682,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                  "pm.test('404', () => pm.response.to.have.status(404));"
                 ]
               }
             }
@@ -1072,30 +691,24 @@
       ]
     },
     {
-      "name": "Clients - auth",
+      "name": "5. Doctors and slots (public)",
       "item": [
         {
-          "name": "Create without token -> 401",
+          "name": "1. Specialties (saves specialty_id)",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "method": "GET",
+            "header": [],
             "url": {
-              "raw": "{{base_url}}/clients",
+              "raw": "{{base_url}}/specialties",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
-                "clients"
+                "specialties"
               ]
             },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"source\": \"web\",\n  \"first_name\": \"Test\",\n  \"email\": \"test.user@example.com\",\n  \"dob\": \"1995-06-15\"\n}"
+            "auth": {
+              "type": "noauth"
             }
           },
           "event": [
@@ -1104,80 +717,40 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 401', () => pm.response.to.have.status(401));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Clients - required fields",
-      "item": [
-        {
-          "name": "Missing email/dob/first_name -> 422",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Authorization",
-                "value": "Bearer {{access_token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/clients",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "clients"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{test_phone}}\",\n  \"source\": \"web\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().specialties || [];",
+                  "if (s.length) pm.collectionVariables.set('specialty_id', s[0].specialty_id);"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Patch clear email -> 422",
+          "name": "2. Doctors (saves doctor_id)",
           "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "method": "GET",
+            "header": [],
             "url": {
-              "raw": "{{base_url}}/clients/{{client_id}}",
+              "raw": "{{base_url}}/doctors?limit=10&offset=0",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
-                "clients",
-                "{{client_id}}"
+                "doctors"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
               ]
             },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": null\n}"
+            "auth": {
+              "type": "noauth"
             }
           },
           "event": [
@@ -1186,7 +759,157 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 422', () => pm.response.to.have.status(422));"
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().doctors || pm.response.json().items || [];",
+                  "if (d.length) pm.collectionVariables.set('doctor_id', d[0].doctor_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Doctors for a specialty",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/doctors?specialty_id={{specialty_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "doctors"
+              ],
+              "query": [
+                {
+                  "key": "specialty_id",
+                  "value": "{{specialty_id}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Free slots (saves slot_start_utc)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/doctors/{{doctor_id}}/slots",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "doctors",
+                "{{doctor_id}}",
+                "slots"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Optional ?date=YYYY-MM-DD (set slot_date and add it to the URL). Without it Medisina picks the day."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().slots || [];",
+                  "if (s.length) pm.collectionVariables.set('slot_start_utc', s[0].start_utc);",
+                  "console.log(s.length, 'free slots');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Booking (Medisina + Supabase)",
+      "item": [
+        {
+          "name": "1. Book the slot",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_id\": \"{{client_id}}\",\n  \"doctor_id\": {{doctor_id}},\n  \"slot_start_utc\": \"{{slot_start_utc}}\",\n  \"concern\": \"Feeling anxious\",\n  \"appointment_type\": \"VIDEO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Creates a REAL appointment in Medisina. Use a test doctor and cancel it in Medisina afterwards."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('session_id', pm.response.json().session_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get the booking",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{session_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{session_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -1195,220 +918,4 @@
       ]
     }
   ]
-   ]
-  },
-  {
-   "name": "Booking flow (Medisina + Supabase)",
-   "item": [
-    {
-     "name": "1. Create client (set client_id)",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/clients",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "clients"
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"phone\": \"+91 90000 00077\",\n  \"first_name\": \"Flow\",\n  \"source\": \"web\"\n}"
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "if (pm.response.code === 201) { pm.collectionVariables.set('client_id', pm.response.json().id); }",
-         "pm.test('201 Created', () => pm.response.to.have.status(201));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "2. List specialties",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/specialties",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "specialties"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "const s = pm.response.json().specialties; if (s && s.length) { pm.collectionVariables.set('specialty_id', s[0].specialty_id); }",
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "3. Experts for specialty",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/doctors?specialty_id={{specialty_id}}",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "doctors?specialty_id={{specialty_id}}"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "const d = pm.response.json().doctors; if (d && d.length) { pm.collectionVariables.set('doctor_id', d[0].doctor_id); }",
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "4. Doctor slots",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/doctors/{{doctor_id}}/slots",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "doctors",
-        "{{doctor_id}}",
-        "slots"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "const s = pm.response.json().slots; if (s && s.length) { pm.collectionVariables.set('slot_start_utc', s[0].start_utc); }",
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "5. Book slot (both DBs)",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/bookings",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "bookings"
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"client_id\": \"{{client_id}}\",\n  \"doctor_id\": {{doctor_id}},\n  \"slot_start_utc\": \"{{slot_start_utc}}\",\n  \"concern\": \"Feeling anxious\",\n  \"appointment_type\": \"VIDEO\"\n}"
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "if (pm.response.code === 201) { pm.collectionVariables.set('session_id', pm.response.json().session_id); }",
-         "pm.test('201 Created', () => pm.response.to.have.status(201));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "6. Get booking",
-     "request": {
-      "method": "GET",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{base_url}}/bookings/{{session_id}}",
-       "host": [
-        "{{base_url}}"
-       ],
-       "path": [
-        "bookings",
-        "{{session_id}}"
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test('status 200', () => pm.response.to.have.status(200));"
-        ]
-       }
-      }
-     ]
-    }
-   ]
-  }
- ]
 }

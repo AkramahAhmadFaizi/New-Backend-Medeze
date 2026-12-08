@@ -29,6 +29,8 @@ app/
   deps.py               require_phone_token dependency
   routers/health.py     GET /health, GET /health/db
   routers/otp.py        POST /auth/otp/send, POST /auth/otp/verify
+  routers/auth.py       GET /auth/session, POST /auth/logout (login session)
+  tokens.py             login sessions: create, check, attach client, log out
   routers/clients.py    POST /clients, GET /clients/{id}, PATCH /clients/{id}
 tests/test_validate.py   unit tests for validate.py (no DB needed)
 therapy-api.postman_collection.json   import into Postman
@@ -38,10 +40,12 @@ therapy-api.postman_collection.json   import into Postman
 | Method | Path | Notes |
 |---|---|---|
 | POST | /auth/otp/send | `{phone}` -> 202. Same answer for any number. Rate limited |
-| POST | /auth/otp/verify | `{phone, code}` -> `access_token` (15 min), `client_id`, `is_new_client` |
+| POST | /auth/otp/verify | `{phone, code}` -> `access_token`: a **30-minute login session**, `client_id`, `is_new_client` |
 | POST | /clients | **Needs `Authorization: Bearer <access_token>`**; body phone must match the token. Required: phone, first_name, email, dob, source. Accepts `referral_code` (e.g. "PARTNERX"), not a UUID |
-| GET | /clients/{id} | 404 if missing |
-| PATCH | /clients/{id} | Only first_name, last_name, dob, email. Only last_name can be cleared with `null` |
+| GET | /auth/session | Logged in? `phone`, `client_id`, `is_new_client`, `client`, `expires_in`. 401 when ended |
+| POST | /auth/logout | Ends the session now. Always 204 |
+| GET | /clients/{id} | Logged-in owner only (403 for anyone else). 404 if missing |
+| PATCH | /clients/{id} | Logged-in owner only. Only first_name, last_name, dob, email. Only last_name can be cleared with `null` |
 
 ## Rules enforced
 - phone: international format; spaces/dashes stripped; unique (409 on duplicate)
@@ -101,6 +105,21 @@ Full guide: [`docs/DEV_ENVIRONMENT.md`](docs/DEV_ENVIRONMENT.md).
 docker compose up --build   # alternative: API only, against the shared cloud DB in .env
 ```
 Swagger UI: http://localhost:8000/docs . The shared cloud DB is migrated with `db\flyway.ps1 migrate`.
+
+## Login session (phone OTP)
+- `POST /auth/otp/verify` with the right code starts a session: `access_token` (`mdz_...`), valid **30 min**
+  from that moment (`OTP_TOKEN_TTL_SECONDS`). Send it as `Authorization: Bearer <access_token>`.
+- Within those 30 minutes the user stays logged in across refreshes and new tabs: no second OTP.
+- `GET /auth/session` -> who is logged in (`phone`, `client_id`, `is_new_client`, `client`, `expires_in`); 401 once it ended.
+- `POST /auth/logout` ends it immediately (always 204).
+- Stored in `public.auth_sessions` as a keyed hash only: a copy of the table cannot log anyone in.
+- Browsing (`/doctors`, `/specialties`, slots) never needs a session.
+
+| Error code (401) | Meaning | App should |
+|---|---|---|
+| `missing_token` / `invalid_token` | no or unknown key | send the user to phone verification |
+| `session_expired` | 30 minutes passed | same, with "Your session expired" |
+| `session_ended` | logged out | same |
 
 ## Database migrations
 Schema changes go through Flyway. See `db/README.md`.

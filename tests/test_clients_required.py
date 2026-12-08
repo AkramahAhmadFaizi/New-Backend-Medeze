@@ -3,6 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.services.clients as clients_svc
+import app.tokens as tokens
 from app.main import app
 from app.tokens import issue_phone_token
 from tests.fakes import FakeSupabase
@@ -15,6 +16,7 @@ VALID = {"phone": PHONE, "source": "web", "first_name": "Asha", "email": "asha@e
 def env(monkeypatch):
     db = FakeSupabase()
     monkeypatch.setattr(clients_svc, "get_supabase", lambda: db)
+    monkeypatch.setattr(tokens, "get_supabase", lambda: db)
     token, _ = issue_phone_token(PHONE, None)
     return TestClient(app), db, {"Authorization": f"Bearer {token}"}
 
@@ -59,14 +61,15 @@ def test_all_missing_reports_every_field(env):
 def test_patch_cannot_clear_required(env, field):
     c, _, auth = env
     cid = c.post("/clients", json=VALID, headers=auth).json()["id"]
-    r = c.patch(f"/clients/{cid}", json={field: None})
+    r = c.patch(f"/clients/{cid}", json={field: None}, headers=auth)
     assert r.status_code == 422 and field in fields_in_error(r)
 
 
 def test_patch_can_change_required_and_clear_optional(env):
     c, _, auth = env
     cid = c.post("/clients", json={**VALID, "last_name": "Rao"}, headers=auth).json()["id"]
-    r = c.patch(f"/clients/{cid}", json={"first_name": "Asha K", "email": "NEW@Example.com", "last_name": None})
+    r = c.patch(f"/clients/{cid}", json={"first_name": "Asha K", "email": "NEW@Example.com", "last_name": None},
+                headers=auth)
     assert r.status_code == 200
     body = r.json()
     assert body["first_name"] == "Asha K" and body["email"] == "new@example.com" and body["last_name"] is None
