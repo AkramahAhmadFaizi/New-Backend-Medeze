@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 import app.services.clients as clients_svc
 import app.services.otp as otp_svc
+import app.tokens as tokens
 from app.config import Settings
 from app.integrations.otp_provider import FakeOtpProvider, OtpProviderError
 from app.main import app
@@ -22,6 +23,7 @@ def env(monkeypatch):
     db, provider = FakeSupabase(), FakeOtpProvider()
     monkeypatch.setattr(otp_svc, "get_supabase", lambda: db)
     monkeypatch.setattr(clients_svc, "get_supabase", lambda: db)
+    monkeypatch.setattr(tokens, "get_supabase", lambda: db)
     monkeypatch.setattr(otp_svc, "get_otp_provider", lambda: provider)
     return TestClient(app), db, provider
 

@@ -92,7 +92,8 @@ def send_otp(phone: str, channel: str, ip: Optional[str]) -> dict:
     return {"message": SEND_MESSAGE, "expires_in": s.otp_ttl_seconds}
 
 
-def verify_otp(phone: str, code: str) -> dict:
+def verify_otp(phone: str, code: str, ip: Optional[str] = None,
+               user_agent: Optional[str] = None) -> dict:
     s = get_settings()
     now = _now()
     sb = get_supabase()
@@ -130,7 +131,7 @@ def verify_otp(phone: str, code: str) -> dict:
             .eq("phone", phone).execute()
         )
         client_id = updated.data[0]["id"] if updated.data else None
-        token, ttl = issue_phone_token(phone, client_id)
+        token, ttl = issue_phone_token(phone, client_id, _clean_ip(ip), user_agent)
         return {
             "verified": True,
             "access_token": token,

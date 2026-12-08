@@ -65,7 +65,7 @@ This:
 Then open http://localhost:8000/docs. `GET /health/db` should report ok.
 
 How the override works: compose loads `.env` first, then `.env.docker` on top.
-So in Local DB mode `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `APP_ENV`, `OTP_PROVIDER` and `OTP_TOKEN_SECRET`
+So in Local DB mode `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `APP_ENV` and `OTP_TOKEN_SECRET`
 come from `.env.docker` (local), and the Medisina settings come from `.env`.
 **Delete `.env.docker` and you are back in Cloud DB mode.**
 
@@ -87,7 +87,7 @@ After changing `requirements.txt`, run `.\dev.ps1 up` again (it rebuilds the ima
 | `setup` | First time: start Supabase, write `.env.docker`, build, migrate, seed, start API |
 | `up` | Start local Supabase and the API |
 | `down` | Stop everything (data kept) |
-| `logs` | Follow API logs. Fake OTP codes are printed here |
+| `logs` | Follow API logs (startup errors, requests) |
 | `test` | Run `pytest` inside the API container |
 | `migrate` | Apply `db/migrations` to the **local** database |
 | `info` | Show local Flyway migration status |
@@ -97,15 +97,15 @@ After changing `requirements.txt`, run `.\dev.ps1 up` again (it rebuilds the ima
 
 ## 6. Testing phone OTP locally
 
-`.env.docker` sets `OTP_PROVIDER=fake`, so no SMS is sent and nothing costs money.
+OTP is the **real 2Factor SMS**, locally too: `OTP_PROVIDER=2factor` and `TWOFACTOR_API_KEY` come from `.env`.
+Each code sent is a real SMS and counts against the daily cap (`OTP_MAX_SENDS_PER_DAY`, default 50).
 
-1. `POST /auth/otp/send` with `{ "phone": "+91XXXXXXXXXX" }`. Only Indian numbers are accepted.
-2. `.\dev.ps1 logs` and copy the 6-digit code printed by the fake provider.
-3. `POST /auth/otp/verify` with the phone and code. It returns a `phone_verified` token.
-4. `POST /clients` with header `Authorization: Bearer <token>`. The body's phone must match.
+1. `POST /auth/otp/send` with `{ "phone": "+91XXXXXXXXXX" }` (Indian numbers only). The SMS arrives on that phone.
+2. `POST /auth/otp/verify` with the phone and the code -> `access_token`, a 30-minute login session.
+3. Send it as `Authorization: Bearer <access_token>` (Postman does this automatically after Verify).
 
-The rate limits still apply locally: 3 sends per phone per 10 min, 5 wrong codes per code.
-If you hit them, wait, or run `.\dev.ps1 reset`.
+Rate limits: 3 sends per phone per 10 min, 5 wrong codes per code. If you hit them, wait, or run `.\dev.ps1 reset`.
+The automated tests (`pytest`) use a fake provider, so running them never sends an SMS.
 
 ## 7. Writing a migration
 
@@ -122,7 +122,7 @@ If you hit them, wait, or run `.\dev.ps1 reset`.
 |---|---|---|
 | Database | your machine, throwaway | shared team project |
 | `SUPABASE_URL` | `http://host.docker.internal:54321` | `https://<project>.supabase.co` |
-| OTP | fake, code in the logs | whatever `.env` says |
+| OTP | real 2Factor SMS (from `.env`) | real 2Factor SMS |
 | Data | fictional seed | real |
 | Migrations | `.\dev.ps1 migrate` | `db\flyway.ps1 migrate` (after merge) |
 

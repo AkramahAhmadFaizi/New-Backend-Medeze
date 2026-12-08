@@ -45,7 +45,8 @@ class Settings(BaseSettings):
 
     # ---- Token issued after a successful OTP ----
     otp_token_secret: SecretStr
-    otp_token_ttl_seconds: int = 900          # 15 min
+    # How long a login lasts after a correct OTP (fixed from the moment of the OTP).
+    otp_token_ttl_seconds: int = 1800         # 30 min
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

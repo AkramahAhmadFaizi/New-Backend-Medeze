@@ -8,6 +8,7 @@ from postgrest.exceptions import APIError
 DEFAULTS = {
     "clients": lambda: {"first_name": None, "last_name": None, "dob": None, "email": None,
                         "referred_by_code_id": None, "phone_verified_at": None},
+    "auth_sessions": lambda: {"client_id": None, "revoked_at": None, "ip": None, "user_agent": None},
     "otp_verifications": lambda: {"status": "sent", "attempts": 0, "channel": "sms",
                                   "provider_request_id": None, "verified_at": None, "ip": None},
 }
@@ -71,7 +72,7 @@ class FakeQuery:
 
 class FakeSupabase:
     def __init__(self):
-        self.db = {"clients": [], "otp_verifications": [], "referral_codes": []}
+        self.db = {"clients": [], "otp_verifications": [], "referral_codes": [], "auth_sessions": []}
 
     def table(self, name):
         return FakeQuery(self.db, name)
