@@ -15,7 +15,8 @@ app = FastAPI(title="Therapy Platform API", version="0.3.0", **_docs)
 # Token-based API (no cookies), so credentials stay off.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_origin_regex=settings.cor_origin_regex if False else settings.cors_origin_regex,
     allow_methods=["*"],
     allow_headers=["*"],
 )
