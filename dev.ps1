@@ -4,7 +4,7 @@ Dev environment helper. Run from the project folder:  .\dev.ps1 <command>
   setup    FIRST TIME: start local Supabase, create .env.docker, build API, migrate, seed
   up       start local Supabase + API          -> http://localhost:8000/docs
   down     stop everything (local data is kept)
-  logs     follow API logs (fake OTP codes appear here). Ctrl+C stops following only
+  logs     follow API logs (startup errors appear here). Ctrl+C stops following only
   test     run pytest inside the API container
   migrate  apply db/migrations to the LOCAL database
   info     show LOCAL migration status
@@ -75,7 +75,6 @@ function Write-EnvDocker {
     "SUPABASE_URL=http://host.docker.internal:54321",
     "SUPABASE_SECRET_KEY=$key",
     "APP_ENV=local",
-    "OTP_PROVIDER=fake",
     "OTP_TOKEN_SECRET=$secret"
   ) -join "`n"
   [IO.File]::WriteAllText((Join-Path $PWD.Path ".env.docker"), $content + "`n")
@@ -85,12 +84,28 @@ function Write-EnvDocker {
 function Invoke-Migrate { docker compose run --rm flyway migrate; Assert-Ok "flyway migrate" }
 function Invoke-Seed    { docker compose run --rm seed;           Assert-Ok "seed" }
 
+function Wait-Api {
+  # The container needs a few seconds to start; wait until /health answers (max 60 s)
+  Write-Host "Waiting for the API to start..." -NoNewline
+  for ($i = 0; $i -lt 30; $i++) {
+    try {
+      Invoke-RestMethod http://localhost:8000/health -TimeoutSec 2 | Out-Null
+      Write-Host " ready" -ForegroundColor Green
+      return
+    } catch { Start-Sleep -Seconds 2; Write-Host "." -NoNewline }
+  }
+  Write-Host ""
+  docker compose logs --tail 40 api
+  throw "The API did not start. The lines above show why (often a missing or wrong value in .env)."
+}
+
 function Show-Urls {
+  Wait-Api
   Write-Host ""
   Write-Host "API docs     http://localhost:8000/docs" -ForegroundColor Green
   Write-Host "API health   http://localhost:8000/health/db" -ForegroundColor Green
   Write-Host "DB Studio    http://localhost:54323   (browse local tables)" -ForegroundColor Green
-  Write-Host "Fake OTP codes:  .\dev.ps1 logs" -ForegroundColor Green
+  Write-Host "OTP          real SMS via 2Factor (OTP_PROVIDER + TWOFACTOR_API_KEY from .env)" -ForegroundColor Green
 }
 
 switch ($Command) {

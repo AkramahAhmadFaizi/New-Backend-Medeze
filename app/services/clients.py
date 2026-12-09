@@ -42,6 +42,14 @@ def create_client(data: ClientCreate, verified_phone: str) -> ClientOut:
     return get_client(created_id)
 
 
+def get_owned_client(client_id: UUID | str, phone: str) -> ClientOut:
+    """The client, but only for the session that verified that client's phone (else 403)."""
+    client = get_client(client_id)
+    if client.phone != phone:
+        raise AppError(403, "forbidden", "You can only see or change your own details.")
+    return client
+
+
 def get_client(client_id: UUID | str) -> ClientOut:
     res = (
         get_supabase().table("clients")

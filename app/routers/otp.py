@@ -14,5 +14,7 @@ def send_otp(body: OtpSendRequest, request: Request):
 
 
 @router.post("/verify", response_model=OtpVerifyResponse)
-def verify_otp(body: OtpVerifyRequest):
-    return service.verify_otp(body.phone, body.code)
+def verify_otp(body: OtpVerifyRequest, request: Request):
+    """Correct code -> a 30-minute login session. Send access_token as 'Authorization: Bearer'."""
+    ip = request.client.host if request.client else None
+    return service.verify_otp(body.phone, body.code, ip, request.headers.get("user-agent"))

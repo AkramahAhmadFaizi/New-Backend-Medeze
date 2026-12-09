@@ -27,7 +27,8 @@ class Settings(BaseSettings):
     # ---- App ----
     app_env: Literal["local", "staging", "production"] = "local"
     # Frontend origins allowed to call this API (browser CORS). Comma-separated, no trailing slash.
-    cors_origins: str = "http://localhost:3000,http://localhost:5173,https://platform-medeze.netlify.app, https://medeze.me, https://akramah.in"
+    cors_origins: str = "http://localhost:3000,http://localhost:5173,https://akramah.in,https://www.akramah.in"
+    cors_origin_regex: str = r"https://(([a-z0-9-]+\.)*medeze\.me|([a-z0-9-]+--)?platform-medeze\.netlify\.app)"
 
     # ---- OTP provider: switch with OTP_PROVIDER in .env, no code change ----
     otp_provider: Literal["fake", "2factor"] = "fake"
@@ -45,7 +46,8 @@ class Settings(BaseSettings):
 
     # ---- Token issued after a successful OTP ----
     otp_token_secret: SecretStr
-    otp_token_ttl_seconds: int = 900          # 15 min
+    # How long a login lasts after a correct OTP (fixed from the moment of the OTP).
+    otp_token_ttl_seconds: int = 1800         # 30 min
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
