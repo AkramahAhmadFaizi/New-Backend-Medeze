@@ -44,6 +44,22 @@ class Settings(BaseSettings):
     otp_max_sends_per_day: int = 50           # GLOBAL budget guard (all phones, rolling 24h)
     otp_allowed_country_codes: str = "+91"    # comma-separated, e.g. "+91" or "+91,+971"
 
+    # ---- Email (transactional): fake prints to the terminal, resend sends for real ----
+    email_provider: Literal["fake", "resend"] = "fake"
+    resend_api_key: Optional[SecretStr] = None
+    email_from: str = "Medeze <no-reply@medeze.com>"   # must be a verified Resend domain
+    resend_webhook_secret: Optional[SecretStr] = None  # whsec_... from the Resend dashboard
+    app_url: str = "https://medeze.com"                # base for "View appointment" links
+
+    # ---- Google Meet (one Calendar event per confirmed session) ----
+    # Works with Workspace or a regular Gmail account: one dedicated host account,
+    # authorised once (OAuth refresh token). All Meet events are owned by that account.
+    meet_provider: Literal["fake", "google"] = "fake"
+    google_client_id: Optional[str] = None
+    google_client_secret: Optional[SecretStr] = None
+    google_refresh_token: Optional[SecretStr] = None
+    google_calendar_id: str = "primary"
+
     # ---- Token issued after a successful OTP ----
     otp_token_secret: SecretStr
     # How long a login lasts after a correct OTP (fixed from the moment of the OTP).
@@ -110,6 +126,14 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must list exact origins (no *) when APP_ENV=production")
         if self.otp_provider == "2factor" and not self.twofactor_api_key:
             raise ValueError("OTP_PROVIDER=2factor needs: TWOFACTOR_API_KEY")
+        if self.email_provider == "resend" and not (self.resend_api_key and self.resend_webhook_secret):
+            raise ValueError("EMAIL_PROVIDER=resend needs: RESEND_API_KEY, RESEND_WEBHOOK_SECRET")
+        if self.meet_provider == "google" and not (
+                self.google_client_id and self.google_client_secret and self.google_refresh_token):
+            raise ValueError("MEET_PROVIDER=google needs: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, "
+                             "GOOGLE_REFRESH_TOKEN")
+        if self.app_env == "production" and (self.email_provider == "fake" or self.meet_provider == "fake"):
+            raise ValueError("EMAIL_PROVIDER / MEET_PROVIDER=fake is not allowed when APP_ENV=production")
         if self.app_env == "production" and self.supabase_url.startswith("http://"):
             raise ValueError("APP_ENV=production needs an https SUPABASE_URL")
         if self.app_env == "production" and self.otp_provider == "fake":

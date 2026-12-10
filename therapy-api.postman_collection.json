@@ -54,6 +54,14 @@
     {
       "key": "session_id",
       "value": ""
+    },
+    {
+      "key": "order_id",
+      "value": ""
+    },
+    {
+      "key": "coupon_client_id",
+      "value": "11111111-1111-1111-1111-111111111111"
     }
   ],
   "item": [
@@ -838,6 +846,36 @@
               }
             }
           ]
+        },
+        {
+          "name": "5. Doctor fees (video, needs doctor_id)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/doctors/{{doctor_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "doctors",
+                "{{doctor_id}}"
+              ]
+            },
+            "description": "Video fee, follow-up fee, currency and session length from Medisina's pricings. All null if the doctor has no enabled VIDEO pricing."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('has fee fields', () => pm.expect(pm.response.json()).to.include.keys('video_fee', 'currency', 'session_minutes'));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -910,6 +948,477 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Confirm booking (Meet link + emails)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{session_id}}/confirm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{session_id}}",
+                "confirm"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{order_id}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 confirmed', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { pm.test('has Meet link', () => pm.expect(pm.response.json().meeting_link).to.include('meet.google.com')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Resend webhook (unsigned -> 401, or 404 when disabled)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/webhooks/resend",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                "resend"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"email.delivered\",\n  \"data\": { \"email_id\": \"abc\", \"to\": [\"a@example.com\"] }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejects unsigned call', () => pm.expect([401, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Coupons - check (run db/seed/coupons_local.sql first)",
+      "item": [
+        {
+          "name": "1. Percent coupon, capped (WELCOME20)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"welcome20\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('code uppercased', () => pm.expect(b.code).to.eql('WELCOME20'));",
+                  "pm.test('20% of 1500 = 300, capped at 250', () => pm.expect(b.discount_amount).to.eql('250.00'));",
+                  "pm.test('final 1250', () => pm.expect(b.final_amount).to.eql('1250.00'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Flat coupon (FLAT200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"FLAT200\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('discount 200', () => pm.expect(b.discount_amount).to.eql('200.00'));",
+                  "pm.test('final 1300', () => pm.expect(b.final_amount).to.eql('1300.00'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Coupons - should fail",
+      "item": [
+        {
+          "name": "Unknown coupon -> 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"NOSUCHCOUPON\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('error.code = coupon_not_found', () => pm.expect(pm.response.json().error.code).to.eql('coupon_not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown client -> 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"WELCOME20\",\n  \"client_id\": \"00000000-0000-0000-0000-000000000000\",\n  \"amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('error.code = client_not_found', () => pm.expect(pm.response.json().error.code).to.eql('client_not_found'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Below min amount -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"FLAT200\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error.code = below_min_amount', () => pm.expect(pm.response.json().error.code).to.eql('below_min_amount'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Expired coupon -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"EXPIRED10\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error.code = coupon_expired', () => pm.expect(pm.response.json().error.code).to.eql('coupon_expired'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inactive coupon -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"INACTIVE5\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error.code = coupon_inactive', () => pm.expect(pm.response.json().error.code).to.eql('coupon_inactive'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Not started yet -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"FUTURE15\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error.code = coupon_not_started', () => pm.expect(pm.response.json().error.code).to.eql('coupon_not_started'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Zero amount -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"WELCOME20\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"0\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error.code = validation_error', () => pm.expect(pm.response.json().error.code).to.eql('validation_error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown field -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"WELCOME20\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1500.00\",\n  \"discount_amount\": \"1500.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 422', () => pm.response.to.have.status(422));",
+                  "pm.test('error.code = validation_error', () => pm.expect(pm.response.json().error.code).to.eql('validation_error'));"
                 ]
               }
             }
