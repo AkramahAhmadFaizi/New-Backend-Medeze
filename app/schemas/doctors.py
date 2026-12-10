@@ -34,6 +34,20 @@ class DoctorList(BaseModel):
     offset: Optional[int]
 
 
+class DoctorFees(BaseModel):
+    """A doctor's video-consultation price, from Medisina's per-mode pricings.
+
+    Every field but doctor_id is None when the doctor has no enabled VIDEO pricing in
+    Medisina: show "Fee on request" rather than a price of 0.
+    """
+    doctor_id: int
+    currency: Optional[str]                  # "INR"
+    video_fee: Optional[float]               # first visit
+    followup_fee: Optional[float]            # None if the doctor has no follow-up price
+    followup_window_days: Optional[int]      # a follow-up within this many days costs followup_fee
+    session_minutes: Optional[int]
+
+
 class TimeSlot(BaseModel):
     start_utc: datetime
     end_utc: datetime

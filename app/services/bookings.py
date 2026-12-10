@@ -5,6 +5,7 @@ Medisina (old DB) is the source of truth for availability, so it goes first:
   2. fetch doctor profile                            -> Medisina
   3. create appointment (this holds the slot)        -> Medisina
   4. upsert therapist, slot (booked), insert session -> new DB
+     (+ coupon: re-checked on Medisina's fee, use recorded in coupon_redemptions)
 If step 4 fails, the Medisina appointment is cancelled so the databases never
 disagree. The shared key is therapists.medisina_doctor_id (see DATABASE_SYNC.md).
 """
@@ -19,6 +20,7 @@ from app.errors import AppError
 from app.medisina import operations as ops
 from app.medisina.client import MedisinaError, get_medisina
 from app.schemas.bookings import BookingCreate, BookingOut
+from app.services import coupons
 from app.services.clients import get_client
 
 log = logging.getLogger(__name__)
@@ -53,10 +55,21 @@ def create_booking(data: BookingCreate) -> BookingOut:
                            hold=_parse(appt.get("holdExpiresAt")))
 
     slot_id: Optional[str] = None
+    session_id: Optional[str] = None
     try:
         fee = _fetch_fee(appointment_id)
         t_start, t_end = _parse(appt["scheduledStartAt"]), _parse(appt["scheduledEndAt"])
         therapist = _upsert_therapist(data.doctor_id, doctor, fee, t_start, t_end)
+
+        # Coupon: discount computed on Medisina's fee, never on a price the browser sent.
+        coupon, discount = None, Decimal("0")
+        if data.coupon_code:
+            if fee <= 0:
+                raise AppError(422, "coupon_needs_price",
+                               "This session has no fee set, so a coupon cannot be applied.")
+            coupon, discount = coupons.validate(data.coupon_code, str(data.client_id),
+                                                fee, str(therapist["id"]))
+
         slot_id = _book_slot(therapist["id"], t_start, t_end)
         row = sb.table("sessions").insert({
             "client_id": str(data.client_id),
@@ -67,15 +80,19 @@ def create_booking(data: BookingCreate) -> BookingOut:
             "end_at": t_end.isoformat(),
             "status": "pending_payment",
             "list_price": str(fee),
-            "discount_amount": "0",
-            "final_amount": str(fee),
+            "discount_amount": str(discount),
+            "final_amount": str(fee - discount),
             "medisina_appointment_id": appointment_id,
             "medisina_patient_id": appt.get("patientId"),
         }).execute().data[0]
+        session_id = row["id"]
+        if coupon:
+            coupons.reserve(coupon, str(data.client_id), session_id, discount)
     except Exception:
-        _rollback(appointment_id, slot_id)
+        _rollback(appointment_id, slot_id, session_id)
         raise
-    return _to_out(row, doctor_id=data.doctor_id, hold=_parse(appt.get("holdExpiresAt")))
+    return _to_out(row, doctor_id=data.doctor_id, hold=_parse(appt.get("holdExpiresAt")),
+                   coupon_code=coupon.code if coupon else None)
 
 
 def get_booking(session_id: UUID) -> BookingOut:
@@ -149,8 +166,15 @@ def _book_slot(therapist_id: str, start: datetime, end: datetime) -> str:
     ).execute().data[0]["id"]
 
 
-def _rollback(appointment_id: int, slot_id: Optional[str]) -> None:
+def _rollback(appointment_id: int, slot_id: Optional[str], session_id: Optional[str] = None) -> None:
     """Undo what we did. Never raises: the original error is what the caller needs."""
+    if session_id:  # session row written but a later step (coupon) failed
+        try:
+            get_supabase().table("sessions").update(
+                {"status": "cancelled"}).eq("id", session_id).execute()
+            coupons.release(session_id)
+        except Exception:
+            log.exception("ROLLBACK FAILED: could not cancel session %s", session_id)
     try:
         get_medisina().call(ops.CANCEL_APPOINTMENT, path_params={"id": appointment_id})
     except Exception:
@@ -182,7 +206,21 @@ def _parse(value: Optional[str]) -> Optional[datetime]:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def _to_out(row: dict, doctor_id: Optional[int] = None, hold: Optional[datetime] = None) -> BookingOut:
+def _coupon_code_for(row: dict) -> Optional[str]:
+    """Code of the coupon applied to this session (only looked up when there is a discount)."""
+    if not Decimal(str(row.get("discount_amount") or 0)):
+        return None
+    sb = get_supabase()
+    r = (sb.table("coupon_redemptions").select("coupon_id").eq("session_id", row["id"])
+         .neq("status", "released").limit(1).execute())
+    if not r.data:
+        return None
+    c = sb.table("coupons").select("code").eq("id", r.data[0]["coupon_id"]).limit(1).execute()
+    return c.data[0]["code"] if c.data else None
+
+
+def _to_out(row: dict, doctor_id: Optional[int] = None, hold: Optional[datetime] = None,
+            coupon_code: Optional[str] = None) -> BookingOut:
     if doctor_id is None:
         t = (get_supabase().table("therapists").select("medisina_doctor_id")
              .eq("id", row["therapist_id"]).limit(1).execute())
@@ -195,5 +233,6 @@ def _to_out(row: dict, doctor_id: Optional[int] = None, hold: Optional[datetime]
         start_at=row["start_at"], end_at=row["end_at"], status=row["status"],
         concern=row.get("concern"), list_price=row["list_price"],
         discount_amount=row["discount_amount"], final_amount=row["final_amount"],
+        coupon_code=coupon_code or _coupon_code_for(row),
         hold_expires_at=hold,
     )

@@ -48,8 +48,8 @@ class FakeMedisina:
 
 
 class Result:
-    def __init__(self, data):
-        self.data = data
+    def __init__(self, data, count=None):
+        self.data, self.count = data, count
 
 
 class FakeTable:
@@ -57,7 +57,7 @@ class FakeTable:
     def __init__(self, db, name):
         self.db, self.name, self.filters, self.op, self.payload = db, name, [], "select", None
 
-    def select(self, *_):
+    def select(self, *_, **__):
         return self
 
     def insert(self, row):
@@ -76,16 +76,23 @@ class FakeTable:
         self.filters.append((k, v, False))
         return self
 
+    def in_(self, k, values):
+        self.filters.append((k, values, "in"))
+        return self
+
     def limit(self, _):
         return self
 
     def _rows(self):
-        return [r for r in self.db[self.name]
-                if all((str(r.get(k)) == str(v)) == eq for k, v, eq in self.filters)]
+        def ok(r, k, v, eq):
+            if eq == "in":
+                return r.get(k) in v
+            return (str(r.get(k)) == str(v)) == eq
+        return [r for r in self.db[self.name] if all(ok(r, *f) for f in self.filters)]
 
     def execute(self):
         if self.name in self.db.get("_fail", set()) and self.op != "select":
-            raise RuntimeError("boom")
+            raise self.db.get("_error") or RuntimeError("boom")
         if self.op == "insert":
             row = {"id": str(uuid4()), **self.payload}
             self.db[self.name].append(row)
@@ -94,13 +101,13 @@ class FakeTable:
         if self.op == "update":
             for r in rows:
                 r.update(self.payload)
-        return Result([dict(r) for r in rows])
+        return Result([dict(r) for r in rows], count=len(rows))
 
 
 class FakeSupabase:
     def __init__(self, fail=()):
         self.db = {"clients": [{"id": CLIENT_ID}], "therapists": [], "therapist_slots": [],
-                   "sessions": [], "_fail": set(fail)}
+                   "sessions": [], "coupons": [], "coupon_redemptions": [], "_fail": set(fail)}
 
     def table(self, name):
         return FakeTable(self.db, name)
@@ -112,6 +119,7 @@ def env(monkeypatch):
         med, sb = med or FakeMedisina(), sb or FakeSupabase()
         monkeypatch.setattr(service, "get_medisina", lambda: med)
         monkeypatch.setattr(service, "get_supabase", lambda: sb)
+        monkeypatch.setattr(service.coupons, "get_supabase", lambda: sb)
         monkeypatch.setattr(service, "get_client", lambda _id: None)
         return med, sb
     return make

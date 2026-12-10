@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.medisina import operations as ops
 from app.medisina.client import get_medisina
-from app.schemas.doctors import DoctorList, DoctorSlots, DoctorSummary, TimeSlot
+from app.schemas.doctors import DoctorFees, DoctorList, DoctorSlots, DoctorSummary, TimeSlot
 
 
 def list_doctors(
@@ -49,6 +49,24 @@ def get_doctor_slots(doctor_id: int, day: Optional[date] = None) -> DoctorSlots:
         ))
     return DoctorSlots(doctor_id=doctor_id, date=data["date"],
                        doctor_timezone=tz_name, slots=slots)
+
+
+def get_doctor_fees(doctor_id: int) -> DoctorFees:
+    """The doctor's VIDEO consultation price (the only mode the site books)."""
+    data = get_medisina().call(ops.GET_DOCTOR_FULL, path_params={"doctorId": doctor_id})
+    video = next((p for p in (data or {}).get("pricings") or []
+                  if p.get("modeCode") == "VIDEO" and p.get("isEnabled")), None)
+    if video is None:
+        return DoctorFees(doctor_id=doctor_id, currency=None, video_fee=None, followup_fee=None,
+                          followup_window_days=None, session_minutes=None)
+    return DoctorFees(
+        doctor_id=doctor_id,
+        currency=video.get("currency"),
+        video_fee=video.get("firstVisitFee"),
+        followup_fee=video.get("followupFee"),
+        followup_window_days=video.get("followupWindowDays"),
+        session_minutes=video.get("durationMinutes"),
+    )
 
 
 # ---------------------------------------------------------------- helpers
