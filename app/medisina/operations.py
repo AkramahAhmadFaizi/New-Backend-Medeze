@@ -33,6 +33,8 @@ LIST_SPECIALTIES = Op("GET", "/specialties")
 
 # ---- Doctors ----
 GET_DOCTOR = Op("GET", "/doctors/{id}")
+# Public composite profile; its `pricings` list holds the per-mode consultation fees.
+GET_DOCTOR_FULL = Op("GET", "/doctors/{doctorId}/full")
 SEARCH_DOCTORS = Op(
     "GET",
     "/doctors/search",
@@ -50,10 +52,19 @@ CREATE_APPOINTMENT = Op("POST", "/appointments")
 GET_APPOINTMENT = Op("GET", "/appointments/{id}")
 CANCEL_APPOINTMENT = Op("DELETE", "/appointments/{id}")
 
+# ---- Payments ----
+# Body {"orderId"}; returns paymentStatus (PENDING/SUCCESS/FAILED/...). On SUCCESS the old
+# backend also moves the appointment to SCHEDULED and sends ITS emails (see DATABASE_SYNC.md).
+VERIFY_PAYMENT = Op("POST", "/payments/verify")
+# Body {"appointmentId"}; returns orderId + paymentSessionId (what Cashfree's checkout needs),
+# amount, currency, mockMode. The amount is the appointment's fee on Medisina's side.
+CREATE_PAYMENT_ORDER = Op("POST", "/payments/orders")
+
 # ---- Add new operations below, one per Medisina endpoint you need ----
 
 
 ALL_OPS: list[Op] = [
-    LOGIN, REFRESH, LIST_SPECIALTIES, GET_DOCTOR, SEARCH_DOCTORS,
+    LOGIN, REFRESH, LIST_SPECIALTIES, GET_DOCTOR, GET_DOCTOR_FULL, SEARCH_DOCTORS,
     GET_AVAILABLE_SLOTS, CREATE_APPOINTMENT, GET_APPOINTMENT, CANCEL_APPOINTMENT,
+    VERIFY_PAYMENT, CREATE_PAYMENT_ORDER,
 ]
