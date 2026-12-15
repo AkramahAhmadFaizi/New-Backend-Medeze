@@ -115,3 +115,32 @@ def test_medisina_errors_mapped(fake, api, upstream, status, code):
     r = api.get("/doctors/99/slots")
     assert r.status_code == status
     assert r.json()["error"]["code"] == code
+
+
+FULL_PROFILE = {"pricings": [
+    {"consultationPricingId": 1, "modeCode": "AUDIO", "firstVisitFee": 500, "followupFee": None,
+     "followupWindowDays": 0, "currency": "INR", "durationMinutes": 20, "isEnabled": True},
+    {"consultationPricingId": 2, "modeCode": "VIDEO", "firstVisitFee": 1500, "followupFee": 1000,
+     "followupWindowDays": 14, "currency": "INR", "durationMinutes": 50, "isEnabled": True},
+]}
+
+
+def test_doctor_fees_picks_enabled_video_pricing(fake, api):
+    fake.responses[ops.GET_DOCTOR_FULL] = FULL_PROFILE
+    r = api.get("/doctors/38")
+    assert r.status_code == 200
+    assert r.json() == {"doctor_id": 38, "currency": "INR", "video_fee": 1500.0,
+                        "followup_fee": 1000.0, "followup_window_days": 14, "session_minutes": 50}
+    assert fake.calls[-1][:2] == (ops.GET_DOCTOR_FULL, {"doctorId": 38})
+
+
+def test_doctor_fees_null_when_no_video_pricing(fake, api):
+    fake.responses[ops.GET_DOCTOR_FULL] = {"pricings": [
+        {**FULL_PROFILE["pricings"][1], "isEnabled": False}, FULL_PROFILE["pricings"][0]]}
+    body = api.get("/doctors/38").json()
+    assert body["video_fee"] is None and body["session_minutes"] is None
+
+
+def test_doctor_fees_not_found_passes_through(fake, api):
+    fake.responses[ops.GET_DOCTOR_FULL] = MedisinaError(404, "DOCTOR_NOT_FOUND", "no such doctor")
+    assert api.get("/doctors/999").status_code == 404

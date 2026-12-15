@@ -2,9 +2,9 @@
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 
-from app.schemas.doctors import DoctorList, DoctorSlots
+from app.schemas.doctors import DoctorFees, DoctorList, DoctorSlots
 from app.services import doctors as service
 
 router = APIRouter(prefix="/doctors", tags=["doctors"])
@@ -28,3 +28,9 @@ def get_doctor_slots(
     date: Optional[date] = Query(None, description="YYYY-MM-DD, the doctor's calendar day"),
 ):
     return service.get_doctor_slots(doctor_id, date)
+
+
+@router.get("/{doctor_id}", response_model=DoctorFees)
+def get_doctor_fees(doctor_id: int = Path(..., ge=1)):
+    """Video-consultation fee, follow-up fee, currency and session length (nulls if not set)."""
+    return service.get_doctor_fees(doctor_id)
