@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, status
 
 from app.schemas.bookings import BookingCreate, BookingOut
-from app.schemas.notifications import BookingConfirm, ConfirmOut, PaymentOrderOut
+from app.schemas.payments import BookingConfirm, ConfirmOut, PaymentOrderOut
 from app.services import bookings as service
 from app.services import confirmation, payments
 
@@ -23,8 +23,7 @@ def get_booking(session_id: UUID):
 
 @router.post("/{session_id}/confirm", response_model=ConfirmOut)
 def confirm_booking(session_id: UUID, body: BookingConfirm):
-    """After payment: verify it, confirm the session, create the Meet link, send the emails.
-    Safe to call again; that is also how a failed Meet link / email is retried."""
+    """After payment: verify it with Medisina and confirm the session. Safe to call again."""
     return confirmation.confirm_booking(session_id, body)
 
 
