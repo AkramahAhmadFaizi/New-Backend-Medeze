@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.errors import register_error_handlers
 from app.medisina.client import close_medisina
-from app.routers import auth, bookings, clients, coupons, doctors, health, specialties, otp, webhooks
+from app.routers import auth, bookings, clients, coupons, doctors, health, specialties, otp
 
 settings = get_settings()  # fail fast at startup if .env is missing or wrong
 
@@ -29,4 +29,3 @@ app.include_router(bookings.router)
 app.include_router(coupons.router)
 app.include_router(otp.router)
 app.include_router(auth.router)
-app.include_router(webhooks.router)

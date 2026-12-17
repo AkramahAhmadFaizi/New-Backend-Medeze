@@ -22,10 +22,17 @@ All schema changes go through numbered SQL files in `db/migrations/`.
    user (`postgres.<project-ref>`) and the **database** password.
 
 ## Commands (from the project folder)
+Windows (PowerShell):
 ```
 .\db\flyway.ps1 info       # what is applied / pending
 .\db\flyway.ps1 validate   # applied files unchanged?
 .\db\flyway.ps1 migrate    # apply pending migrations
+```
+macOS / Linux (same thing, `db/flyway.sh`):
+```
+./db/flyway.sh info
+./db/flyway.sh validate
+./db/flyway.sh migrate
 ```
 
 ## Adding a change

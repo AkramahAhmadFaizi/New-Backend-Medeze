@@ -11,7 +11,7 @@ from app.db import get_supabase
 from app.errors import AppError
 from app.medisina import operations as ops
 from app.medisina.client import MedisinaError, get_medisina
-from app.schemas.notifications import PaymentOrderOut
+from app.schemas.payments import PaymentOrderOut
 
 log = logging.getLogger(__name__)
 
