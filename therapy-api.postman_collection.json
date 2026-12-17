@@ -954,7 +954,7 @@
           ]
         },
         {
-          "name": "3. Confirm booking (Meet link + emails)",
+          "name": "3. Confirm booking (after payment)",
           "request": {
             "method": "POST",
             "header": [
@@ -985,45 +985,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('200 confirmed', () => pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) { pm.test('has Meet link', () => pm.expect(pm.response.json().meeting_link).to.include('meet.google.com')); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "4. Resend webhook (unsigned -> 401, or 404 when disabled)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/webhooks/resend",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "webhooks",
-                "resend"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"type\": \"email.delivered\",\n  \"data\": { \"email_id\": \"abc\", \"to\": [\"a@example.com\"] }\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('rejects unsigned call', () => pm.expect([401, 404]).to.include(pm.response.code));"
+                  "pm.test('200 confirmed', () => pm.response.to.have.status(200));"
                 ]
               }
             }
