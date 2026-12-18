@@ -35,9 +35,11 @@ class FakeMedisina:
         }
         self.responses.update(over or {})
         self.calls = []
+        self.headers_sent = []   # (op, extra headers) for every call
 
-    def call(self, op, *, path_params=None, params=None, json=None):
+    def call(self, op, *, path_params=None, params=None, json=None, headers=None):
         self.calls.append((op, json))
+        self.headers_sent.append((op, headers))
         r = self.responses[op]
         if isinstance(r, Exception):
             raise r
@@ -178,15 +180,32 @@ def test_replayed_request_returns_existing_session(env):
     assert again.session_id == first.session_id and len(sb.db["sessions"]) == 1
 
 
-def test_endpoints(env, monkeypatch):
-    env()
+PHONE = "+919000000001"
+
+
+def api(monkeypatch, phone=PHONE, owner_phone=PHONE):
+    """The bookings router with a logged-in caller. owner_phone = whose phone the client row has."""
+    from types import SimpleNamespace
+    from app.deps import require_phone_token
+    from app.services import clients as clients_svc
+    from app.tokens import PhoneClaims
+    who = lambda _id: SimpleNamespace(phone=owner_phone)
+    monkeypatch.setattr(service, "get_client", who)
+    monkeypatch.setattr(clients_svc, "get_client", who)
     app = FastAPI()
     register_error_handlers(app)
     app.include_router(bookings_router.router)
     app.include_router(specialties_router.router)
+    if phone:
+        app.dependency_overrides[require_phone_token] = lambda: PhoneClaims(phone=phone, client_id=CLIENT_ID)
+    return TestClient(app)
+
+
+def test_endpoints(env, monkeypatch):
+    env()
     from app.services import specialties as spec_service
     monkeypatch.setattr(spec_service, "get_medisina", lambda: FakeMedisina())
-    c = TestClient(app)
+    c = api(monkeypatch)
     r = c.post("/bookings", json=body())
     assert r.status_code == 201, r.text
     assert c.get(f"/bookings/{r.json()['session_id']}").status_code == 200
@@ -194,3 +213,64 @@ def test_endpoints(env, monkeypatch):
     assert c.post("/bookings", json=body(extra=1)).status_code == 422
     names = [s["name"] for s in c.get("/specialties").json()["specialties"]]
     assert names == ["Counselling", "Psychology"]
+
+
+def test_every_booking_route_needs_login(env, monkeypatch):
+    env()
+    c = api(monkeypatch, phone=None)          # no Bearer token
+    sid = uuid4()
+    for call in (lambda: c.post("/bookings", json=body()),
+                 lambda: c.get(f"/bookings/{sid}"),
+                 lambda: c.post(f"/bookings/{sid}/confirm", json={"order_id": "x"}),
+                 lambda: c.post(f"/bookings/{sid}/payment-order")):
+        r = call()
+        assert r.status_code == 401 and r.json()["error"]["code"] == "missing_token"
+
+
+def test_cannot_book_for_someone_elses_client(env, monkeypatch):
+    med, sb = env()
+    c = api(monkeypatch, phone="+919000000002", owner_phone=PHONE)   # caller is not the client's owner
+    r = c.post("/bookings", json=body())
+    assert r.status_code == 403 and not med.calls and sb.db["sessions"] == []
+
+
+def test_cannot_touch_someone_elses_booking(env, monkeypatch):
+    env()
+    mine = api(monkeypatch)
+    sid = mine.post("/bookings", json=body()).json()["session_id"]
+    other = api(monkeypatch, phone="+919000000002", owner_phone=PHONE)
+    for r in (other.get(f"/bookings/{sid}"),
+              other.post(f"/bookings/{sid}/confirm", json={"order_id": "x"}),
+              other.post(f"/bookings/{sid}/payment-order")):
+        assert r.status_code == 403 and r.json()["error"]["code"] == "not_your_booking"
+    assert mine.get(f"/bookings/{uuid4()}").status_code == 404
+
+
+def test_idempotency_key_is_unique_per_booking_and_stable_for_a_retry(env, monkeypatch):
+    med, sb = env()
+    c = api(monkeypatch)
+    keys = []
+
+    def booked_key():
+        sb.db["sessions"].clear(); sb.db["therapist_slots"].clear()      # free the slot for the next try
+        return [h for op, h in med.headers_sent if op == ops.CREATE_APPOINTMENT][-1]["Idempotency-Key"]
+
+    c.post("/bookings", json=body()); keys.append(booked_key())
+    c.post("/bookings", json=body()); keys.append(booked_key())
+    assert keys[0] != keys[1]                                           # no browser key: fresh each time
+    c.post("/bookings", json=body(), headers={"Idempotency-Key": "click-1"}); k1 = booked_key()
+    c.post("/bookings", json=body(), headers={"Idempotency-Key": "click-1"}); k2 = booked_key()
+    assert k1 == k2 and k1 not in keys                                  # same click -> same key
+    assert service._idempotency_key(uuid4(), "click-1") != service._idempotency_key(uuid4(), "click-1")
+    assert c.post("/bookings", json=body(), headers={"Idempotency-Key": "x" * 129}).status_code == 422
+
+
+def test_coupon_cannot_leave_less_than_one_rupee(env):
+    from decimal import Decimal
+    from app.services import coupons
+    coupons.ensure_payable(Decimal("0"))        # free is fine
+    coupons.ensure_payable(Decimal("1"))        # exactly 1 is fine
+    for bad in ("0.01", "0.99"):
+        with pytest.raises(service.AppError) as e:
+            coupons.ensure_payable(Decimal(bad))
+        assert e.value.status == 422 and e.value.code == "amount_too_small"

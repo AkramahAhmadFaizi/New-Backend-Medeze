@@ -9,7 +9,9 @@ Medisina (old DB) is the source of truth for availability, so it goes first:
 If step 4 fails, the Medisina appointment is cancelled so the databases never
 disagree. The shared key is therapists.medisina_doctor_id (see DATABASE_SYNC.md).
 """
+import hashlib
 import logging
+import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
@@ -27,7 +29,7 @@ log = logging.getLogger(__name__)
 
 
 # ------------------------------------------------------------------ public
-def create_booking(data: BookingCreate) -> BookingOut:
+def create_booking(data: BookingCreate, idempotency_key: Optional[str] = None) -> BookingOut:
     get_client(data.client_id)  # 404 if the client does not exist
     start = data.slot_start_utc.astimezone(timezone.utc)
     sb = get_supabase()
@@ -39,7 +41,8 @@ def create_booking(data: BookingCreate) -> BookingOut:
 
     med = get_medisina()
     doctor = med.call(ops.GET_DOCTOR, path_params={"id": data.doctor_id})
-    appt = med.call(ops.CREATE_APPOINTMENT, json={
+    appt = med.call(ops.CREATE_APPOINTMENT, headers={"Idempotency-Key": _idempotency_key(
+        data.client_id, idempotency_key)}, json={
         "doctorId": data.doctor_id,
         "slotStartUtc": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "appointmentType": data.appointment_type,
@@ -69,6 +72,7 @@ def create_booking(data: BookingCreate) -> BookingOut:
                                "This session has no fee set, so a coupon cannot be applied.")
             coupon, discount = coupons.validate(data.coupon_code, str(data.client_id),
                                                 fee, str(therapist["id"]))
+            coupons.ensure_payable(fee - discount)
 
         slot_id = _book_slot(therapist["id"], t_start, t_end)
         row = sb.table("sessions").insert({
@@ -102,7 +106,27 @@ def get_booking(session_id: UUID) -> BookingOut:
     return _to_out(res.data[0])
 
 
+def assert_session_owner(session_id: UUID, phone: str) -> dict:
+    """The session row, but only for the logged-in owner (the client's phone must be the caller's
+    verified phone). 404 if it does not exist, 403 if it belongs to someone else."""
+    res = get_supabase().table("sessions").select("*").eq("id", str(session_id)).limit(1).execute()
+    if not res.data:
+        raise AppError(404, "not_found", "Session not found.")
+    if get_client(res.data[0]["client_id"]).phone != phone:
+        raise AppError(403, "not_your_booking", "This booking belongs to someone else.")
+    return res.data[0]
+
+
 # ------------------------------------------------------------------ new-DB helpers
+def _idempotency_key(client_id: UUID, browser_key: Optional[str]) -> str:
+    """Medisina scopes keys per patient + doctor, and every client shares ONE Medisina patient.
+    So the key must be unique per booking attempt. No browser key: a fresh random one. Browser
+    key (a retry of the same click): tied to this client so two people can never collide."""
+    if not browser_key:
+        return uuid.uuid4().hex
+    return hashlib.sha256(f"{client_id}:{browser_key}".encode()).hexdigest()
+
+
 def _find_therapist(doctor_id: int) -> Optional[dict]:
     res = (get_supabase().table("therapists").select("id,medisina_doctor_id")
            .eq("medisina_doctor_id", doctor_id).limit(1).execute())
