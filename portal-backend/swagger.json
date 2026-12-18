@@ -5252,6 +5252,17 @@
         "summary": "createPaymentOrder",
         "description": "",
         "operationId": "createPaymentOrder.post./payments/orders",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Partner-Key",
+            "required": false,
+            "description": "Partner backends only. Required (with the partner account login) to send `amount`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -13753,6 +13764,11 @@
           "appointmentId": {
             "title": "CreatePaymentOrderRequest.appointmentId",
             "type": "number"
+          },
+          "amount": {
+            "title": "CreatePaymentOrderRequest.amount",
+            "description": "PARTNER ONLY. Final price after the partner's coupon. Honoured only with a\nvalid `X-Partner-Key` header from the partner account; anyone else gets 403\nAMOUNT_OVERRIDE_FORBIDDEN. Must be 0 (free booking) or between 1 and the\ndoctor's first-visit fee, max 2 decimals. The platform funds the discount.",
+            "type": "number"
           }
         },
         "required": [
@@ -13777,11 +13793,22 @@
               },
               "paymentSessionId": {
                 "title": "CreatePaymentOrderResponse.data.paymentSessionId",
+                "description": "Absent for free bookings (`free: true`): there is no Cashfree checkout.",
                 "type": "string"
               },
               "amount": {
                 "title": "CreatePaymentOrderResponse.data.amount",
                 "type": "number"
+              },
+              "discountAmount": {
+                "title": "CreatePaymentOrderResponse.data.discountAmount",
+                "description": "Present when `amount` was sent: fee - amount, funded by the platform.",
+                "type": "number"
+              },
+              "free": {
+                "title": "CreatePaymentOrderResponse.data.free",
+                "description": "true when amount was 0: the appointment is already SCHEDULED, skip checkout.",
+                "type": "boolean"
               },
               "currency": {
                 "title": "CreatePaymentOrderResponse.data.currency",
@@ -13802,12 +13829,10 @@
             },
             "required": [
               "orderId",
-              "paymentSessionId",
               "amount",
               "currency",
               "appointmentId",
-              "doctorName",
-              "mockMode"
+              "doctorName"
             ],
             "additionalProperties": false,
             "title": "CreatePaymentOrderResponse.data",
@@ -13823,6 +13848,9 @@
                   "NOT_FOUND",
                   "ALREADY_PAID",
                   "INVALID_AMOUNT",
+                  "AMOUNT_OVERRIDE_FORBIDDEN",
+                  "PRICING_UNAVAILABLE",
+                  "PHONE_REQUIRED",
                   "INTERNAL_SERVER_ERROR"
                 ],
                 "title": "CreatePaymentOrderResponse.error.code",
@@ -13831,6 +13859,11 @@
               "message": {
                 "title": "CreatePaymentOrderResponse.error.message",
                 "type": "string"
+              },
+              "fee": {
+                "title": "CreatePaymentOrderResponse.error.fee",
+                "description": "On INVALID_AMOUNT for a partner request: the fee the amount is checked against.",
+                "type": "number"
               }
             },
             "required": [
@@ -13886,6 +13919,15 @@
               },
               "paymentStatus": {
                 "$ref": "#/components/schemas/PaymentStatus"
+              },
+              "free": {
+                "title": "VerifyPaymentResponse.data.free",
+                "description": "Free (COUPON) orders only: answered from Medisina's DB, Cashfree not called.",
+                "type": "boolean"
+              },
+              "discountAmount": {
+                "title": "VerifyPaymentResponse.data.discountAmount",
+                "type": "number"
               }
             },
             "required": [

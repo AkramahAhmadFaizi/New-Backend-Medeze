@@ -53,3 +53,18 @@ def test_cors_header_for_allowed_origin():
     r = TestClient(app).options("/health", headers={
         "Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET"})
     assert r.headers["access-control-allow-origin"] == "http://localhost:3000"
+
+
+def test_partner_key_is_picked_by_environment():
+    k = dict(dev_partner_api_key="dev-key", prod_partner_api_key="prod-key")
+    base = dict(supabase_url="https://abcd.supabase.co", **k)
+    assert Settings(**BASE, **base).medisina_partner_key == "dev-key"                       # local -> DEV
+    assert Settings(**BASE, **base, app_env="staging").medisina_partner_key == "dev-key"
+    prod = Settings(**BASE, **base, app_env="production", otp_provider="2factor", twofactor_api_key="x")
+    assert prod.medisina_partner_key == "prod-key"                                          # production -> PROD
+
+
+def test_no_partner_key_means_old_behaviour():
+    s = Settings(**BASE, supabase_url="https://abcd.supabase.co", dev_partner_api_key="  ")
+    assert s.medisina_partner_key is None                    # blank counts as not set
+    assert Settings(**BASE, supabase_url="https://abcd.supabase.co").medisina_partner_key is None

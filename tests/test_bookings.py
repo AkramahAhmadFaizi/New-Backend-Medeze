@@ -109,7 +109,7 @@ class FakeTable:
 class FakeSupabase:
     def __init__(self, fail=()):
         self.db = {"clients": [{"id": CLIENT_ID}], "therapists": [], "therapist_slots": [],
-                   "sessions": [], "coupons": [], "coupon_redemptions": [], "_fail": set(fail)}
+                   "sessions": [], "payments": [], "coupons": [], "coupon_redemptions": [], "_fail": set(fail)}
 
     def table(self, name):
         return FakeTable(self.db, name)
