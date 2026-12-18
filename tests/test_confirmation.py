@@ -91,9 +91,12 @@ def test_cancelled_session_cannot_be_confirmed(env):
 
 
 def test_confirm_endpoint_validation():
+    from app.deps import require_phone_token
+    from app.tokens import PhoneClaims
     app = FastAPI()
     register_error_handlers(app)
     app.include_router(bookings_router.router)
+    app.dependency_overrides[require_phone_token] = lambda: PhoneClaims(phone="+919000000001", client_id=None)
     c = TestClient(app)
     assert c.post(f"/bookings/{uuid4()}/confirm", json={}).status_code == 422
     assert c.post(f"/bookings/{uuid4()}/confirm", json={"order_id": "x", "status": "confirmed"}).status_code == 422
