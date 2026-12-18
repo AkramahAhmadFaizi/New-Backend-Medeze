@@ -10,3 +10,5 @@ os.environ.setdefault("MEDISINA_USER_TYPE", "PATIENT")
 os.environ["OTP_TOKEN_SECRET"] = "test-secret-" + "x" * 40
 os.environ["OTP_PROVIDER"] = "fake"
 os.environ["APP_ENV"] = "local"
+os.environ["DEV_PARTNER_API_KEY"] = ""    # tests set a key themselves when they need one
+os.environ["PROD_PARTNER_API_KEY"] = ""

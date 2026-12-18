@@ -990,7 +990,41 @@
           ]
         },
         {
-          "name": "3. Confirm booking (after payment)",
+          "name": "3. Start payment (Cashfree order; free when total is 0)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{session_id}}/payment-order",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{session_id}}",
+                "payment-order"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const b = pm.response.json();",
+                  "  pm.collectionVariables.set('order_id', b.order_id);",
+                  "  pm.test('free order has no checkout session', () => { if (b.free) pm.expect(b.payment_session_id).to.equal(null); else pm.expect(b.payment_session_id).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Confirm booking (after payment)",
           "request": {
             "method": "POST",
             "header": [

@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     medisina_password: SecretStr
     medisina_user_type: Literal["PATIENT", "DOCTOR"]
     medisina_timeout_seconds: float = 15.0
+    # Partner key: lets this backend tell Medisina the discounted amount to charge (coupons).
+    # One key per Medisina environment: production uses PROD_PARTNER_API_KEY, everything else
+    # DEV_PARTNER_API_KEY. No key for this environment = old behaviour (full fee is charged,
+    # so coupon bookings are refused at payment with amount_mismatch).
+    dev_partner_api_key: Optional[SecretStr] = None
+    prod_partner_api_key: Optional[SecretStr] = None
 
     # ---- App ----
     app_env: Literal["local", "staging", "production"] = "local"
@@ -99,6 +105,12 @@ class Settings(BaseSettings):
     @property
     def otp_country_codes(self) -> list[str]:
         return [c.strip() for c in self.otp_allowed_country_codes.split(",") if c.strip()]
+
+    @property
+    def medisina_partner_key(self) -> Optional[str]:
+        """The partner key for THIS environment, or None when it is not set."""
+        key = self.prod_partner_api_key if self.app_env == "production" else self.dev_partner_api_key
+        return (key.get_secret_value().strip() or None) if key else None
 
     @property
     def cors_origin_list(self) -> list[str]:
