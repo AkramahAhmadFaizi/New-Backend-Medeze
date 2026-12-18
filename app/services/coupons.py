@@ -18,6 +18,7 @@ from app.errors import AppError
 from app.schemas.coupons import COUPON_COLUMNS, CouponCheck, CouponCheckOut, CouponRow
 
 CENT = Decimal("0.01")
+MIN_PAID = Decimal("1")   # smallest amount Cashfree can charge
 
 # Sessions that count as "the client already had a session" for first_session_only.
 _BOOKED_STATUSES = ("confirmed", "completed", "no_show")
@@ -118,10 +119,18 @@ def validate(code: str, client_id: str, amount: Decimal,
     return coupon, compute_discount(coupon, amount.quantize(CENT))
 
 
+def ensure_payable(final_amount: Decimal) -> None:
+    """Cashfree cannot charge less than 1 rupee: a total is either 0 (free) or at least 1."""
+    if 0 < final_amount < MIN_PAID:
+        raise _reject("amount_too_small",
+                      "This coupon would leave less than 1 rupee to pay. Please use a different coupon.")
+
+
 def check_coupon(data: CouponCheck) -> CouponCheckOut:
     amount = data.amount.quantize(CENT)
     coupon, discount = validate(data.code, str(data.client_id), amount,
                                 _therapist_for_doctor(data.doctor_id))
+    ensure_payable(amount - discount)
     return CouponCheckOut(
         code=coupon.code,
         discount_type=coupon.discount_type,

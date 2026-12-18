@@ -695,6 +695,37 @@
               }
             }
           ]
+        },
+        {
+          "name": "Booking without login -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -890,6 +921,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "One per click. Same value on a retry = never books twice."
               }
             ],
             "url": {
@@ -954,7 +990,41 @@
           ]
         },
         {
-          "name": "3. Confirm booking (after payment)",
+          "name": "3. Start payment (Cashfree order; free when total is 0)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/bookings/{{session_id}}/payment-order",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "bookings",
+                "{{session_id}}",
+                "payment-order"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const b = pm.response.json();",
+                  "  pm.collectionVariables.set('order_id', b.order_id);",
+                  "  pm.test('free order has no checkout session', () => { if (b.free) pm.expect(b.payment_session_id).to.equal(null); else pm.expect(b.payment_session_id).to.be.a('string'); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Confirm booking (after payment)",
           "request": {
             "method": "POST",
             "header": [

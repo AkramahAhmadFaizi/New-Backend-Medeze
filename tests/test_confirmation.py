@@ -21,6 +21,7 @@ class Sb(FakeSupabase):
     def __init__(self):
         super().__init__()
         self.db["coupon_redemptions"] = [{"session_id": SESSION_ID, "status": "reserved"}]
+        self.db["payments"] = [{"session_id": SESSION_ID, "gateway_order_id": "ord_1", "status": "created"}]
         self.db["sessions"] = [{
             "id": SESSION_ID, "client_id": "c1", "therapist_id": "t1", "status": "pending_payment",
             "start_at": START.isoformat(), "end_at": (START + timedelta(minutes=50)).isoformat(),
@@ -90,10 +91,38 @@ def test_cancelled_session_cannot_be_confirmed(env):
     assert x.value.status == 409
 
 
+def test_confirm_marks_the_payment_row_paid(env):
+    e = env()
+    e.confirm()
+    assert e.sb.db["payments"][0]["status"] == "paid"
+
+
+def test_amount_paid_must_match_our_price(env):
+    e = env(pay={"appointmentId": 99, "amount": 3000, "paymentStatus": "SUCCESS"})   # full fee, we asked 1500
+    with pytest.raises(confirmation.AppError) as x:
+        e.confirm()
+    assert x.value.status == 409 and x.value.code == "amount_mismatch"
+    assert e.session["status"] == "pending_payment" and e.sb.db["payments"][0]["status"] == "created"
+
+
+def test_free_order_confirms_only_when_our_total_is_zero(env):
+    free = {"appointmentId": 99, "amount": 0, "free": True, "paymentStatus": "SUCCESS"}
+    e = env(pay=free)
+    e.session["final_amount"] = "0"
+    assert e.confirm().status == "confirmed"                 # our total is 0: fine
+    e2 = env(pay={**free, "amount": 1500})                   # "free" flag on a 1500 booking: refused
+    with pytest.raises(confirmation.AppError) as x:
+        e2.confirm()
+    assert x.value.code == "amount_mismatch" and e2.session["status"] == "pending_payment"
+
+
 def test_confirm_endpoint_validation():
+    from app.deps import require_phone_token
+    from app.tokens import PhoneClaims
     app = FastAPI()
     register_error_handlers(app)
     app.include_router(bookings_router.router)
+    app.dependency_overrides[require_phone_token] = lambda: PhoneClaims(phone="+919000000001", client_id=None)
     c = TestClient(app)
     assert c.post(f"/bookings/{uuid4()}/confirm", json={}).status_code == 422
     assert c.post(f"/bookings/{uuid4()}/confirm", json={"order_id": "x", "status": "confirmed"}).status_code == 422

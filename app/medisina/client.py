@@ -82,21 +82,23 @@ class MedisinaClient:
         path_params: Optional[dict[str, Any]] = None,
         params: Optional[dict[str, Any]] = None,
         json: Any = None,
+        headers: Optional[dict[str, str]] = None,
     ) -> Any:
-        """Call a Medisina endpoint and return the `data` part of its response."""
+        """Call a Medisina endpoint and return the `data` part of its response.
+        `headers` are extra request headers for this call only (e.g. Idempotency-Key)."""
         path = op.path.format(**(path_params or {}))
         if params:
             params = {k: v for k, v in params.items() if v is not None}
 
         if not op.auth:
-            return self._unwrap(self._send(op.method, path, params, json, token=None))
+            return self._unwrap(self._send(op.method, path, params, json, token=None, extra=headers))
 
         token = self._current_token()
-        resp = self._send(op.method, path, params, json, token)
+        resp = self._send(op.method, path, params, json, token, headers)
         if resp.status_code == 401:
             # Token was revoked or expired early: renew once and retry once.
             token = self._renew(stale_token=token)
-            resp = self._send(op.method, path, params, json, token)
+            resp = self._send(op.method, path, params, json, token, headers)
         return self._unwrap(resp)
 
     def ensure_logged_in(self) -> None:
@@ -158,8 +160,9 @@ class MedisinaClient:
         self._expires_at = time.monotonic() + max(seconds - EXPIRY_SKEW_SECONDS, 0)
 
     # ------------------------------------------------------------------ HTTP
-    def _send(self, method, path, params, json, token: Optional[str]) -> httpx.Response:
-        headers = {"Authorization": f"Bearer {token}"} if token else None
+    def _send(self, method, path, params, json, token: Optional[str],
+              extra: Optional[dict[str, str]] = None) -> httpx.Response:
+        headers = {**(extra or {}), **({"Authorization": f"Bearer {token}"} if token else {})} or None
         try:
             return self._http.request(method, path, params=params, json=json, headers=headers)
         except httpx.TimeoutException as e:

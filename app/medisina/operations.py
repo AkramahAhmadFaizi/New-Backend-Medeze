@@ -53,11 +53,13 @@ GET_APPOINTMENT = Op("GET", "/appointments/{id}")
 CANCEL_APPOINTMENT = Op("DELETE", "/appointments/{id}")
 
 # ---- Payments ----
-# Body {"orderId"}; returns paymentStatus (PENDING/SUCCESS/FAILED/...). On SUCCESS the old
-# backend also moves the appointment to SCHEDULED and sends ITS emails (see DATABASE_SYNC.md).
+# Body {"orderId"}; returns paymentStatus (PENDING/SUCCESS/FAILED/...), amount, and free:true
+# for free orders (answered from Medisina's DB). On SUCCESS the old backend moves the
+# appointment to SCHEDULED (see DATABASE_SYNC.md).
 VERIFY_PAYMENT = Op("POST", "/payments/verify")
-# Body {"appointmentId"}; returns orderId + paymentSessionId (what Cashfree's checkout needs),
-# amount, currency, mockMode. The amount is the appointment's fee on Medisina's side.
+# Body {"appointmentId"} (+ "amount" and header X-Partner-Key for partners: the price after OUR
+# coupon; 0 = free booking, else 1..first-visit fee). Returns orderId + paymentSessionId (what
+# Cashfree's checkout needs; absent when free:true), amount, currency, mockMode.
 CREATE_PAYMENT_ORDER = Op("POST", "/payments/orders")
 
 # ---- Add new operations below, one per Medisina endpoint you need ----

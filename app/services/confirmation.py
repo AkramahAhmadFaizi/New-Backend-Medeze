@@ -9,6 +9,7 @@ Calling it again is safe: once the session is confirmed, nothing is verified or 
 """
 import logging
 from datetime import datetime, timezone
+from decimal import Decimal
 from uuid import UUID
 
 from app.db import get_supabase
@@ -33,6 +34,7 @@ def confirm_booking(session_id: UUID, data: BookingConfirm) -> ConfirmOut:
         # Paid: the coupon reserved at booking (if any) is now used for good.
         (sb.table("coupon_redemptions").update({"status": "used"})
          .eq("session_id", session["id"]).eq("status", "reserved").execute())
+        _mark_paid(data.order_id)
     elif session["status"] != "confirmed":
         raise AppError(409, "not_confirmable", f"A {session['status']} session cannot be confirmed.")
 
@@ -48,6 +50,24 @@ def _verify_payment(session: dict, order_id: str) -> None:
     if pay.get("paymentStatus") != "SUCCESS":
         raise AppError(402, "payment_not_successful",
                        f"Payment is {pay.get('paymentStatus')}, not SUCCESS.")
+    # What was paid must be what this booking costs (our price, after our coupon). A free order
+    # is only valid when OUR total is 0.
+    final = Decimal(str(session["final_amount"]))
+    paid = pay.get("amount")
+    if (paid is not None and Decimal(str(paid)) != final) or (pay.get("free") and final != 0):
+        log.error("Order %s paid %s (free=%s) but session %s costs %s; not confirmed",
+                  order_id, paid, pay.get("free"), session["id"], final)
+        raise AppError(409, "amount_mismatch",
+                       "The amount paid does not match your booking total. Please contact support.")
+
+
+def _mark_paid(order_id: str) -> None:
+    """Flip our payments row to paid. Best effort: the session is already confirmed."""
+    try:
+        (get_supabase().table("payments").update({"status": "paid"})
+         .eq("gateway_order_id", order_id).execute())
+    except Exception:
+        log.exception("Could not mark payment order %s as paid", order_id)
 
 
 def _ts(v: str) -> datetime:
