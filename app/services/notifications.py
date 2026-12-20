@@ -57,6 +57,19 @@ def send_once(*, session_id: UUID | str, kind: str, audience: str, to: str, subj
     return status
 
 
+def send_direct(*, to: str, subject: str, html: str, idempotency_key: str) -> bool:
+    """Send one email with no log row (used for the team's copies; email_log only knows clients
+    and doctors). Resend itself drops a repeat of the same idempotency key for 24 hours.
+    Never raises. Returns True if the provider accepted it."""
+    try:
+        get_email_provider().send(Email(to=to.strip().lower(), subject=subject, html=html,
+                                        idempotency_key=idempotency_key))
+        return True
+    except EmailProviderError as e:
+        log.error("Email %s to %s failed: %s", idempotency_key, to, e)
+        return False
+
+
 def cancel_scheduled(session_id: UUID | str) -> None:
     """Cancel reminders that have not gone out yet (call when a session is cancelled)."""
     sb = get_supabase()

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     email_provider: Literal["off", "fake", "resend"] = "off"
     resend_api_key: Optional[SecretStr] = None
     email_from: str = "Medeze <info@medeze.me>"        # the domain must be verified in Resend
+    # Comma-separated addresses that also get the "booked" email (and the receipt) for every new
+    # booking, so the team knows when a booking happens. Empty = nobody.
+    email_admin_copy: str = ""
     # whsec_... from Resend -> Webhooks. Optional: without it /webhooks/resend is off and bounces
     # are not tracked, but emails still send.
     resend_webhook_secret: Optional[SecretStr] = None
@@ -120,6 +123,10 @@ class Settings(BaseSettings):
         """The partner key for THIS environment, or None when it is not set."""
         key = self.prod_partner_api_key if self.app_env == "production" else self.dev_partner_api_key
         return (key.get_secret_value().strip() or None) if key else None
+
+    @property
+    def email_admin_copy_list(self) -> list[str]:
+        return [a.strip().lower() for a in self.email_admin_copy.split(",") if a.strip()]
 
     @property
     def cors_origin_list(self) -> list[str]:

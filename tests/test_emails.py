@@ -207,3 +207,81 @@ def test_production_with_emails_off_warns(caplog):
         warn_if_emails_are_off(SimpleNamespace(app_env="production", email_provider="resend"))
         warn_if_emails_are_off(SimpleNamespace(app_env="local", email_provider="off"))
     assert [r.getMessage() for r in caplog.records if "EMAIL_PROVIDER" in r.getMessage()].__len__() == 1
+
+
+# ------------------------------------------------------------------ copies for the team (EMAIL_ADMIN_COPY)
+TEAM = ["info@medeze.me", "admin.medeze@gmail.com"]
+
+
+@pytest.fixture
+def team(monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "email_admin_copy", " Info@Medeze.me , admin.medeze@gmail.com ,")
+
+
+def team_mail(e):
+    return [m for m in e.email.sent if m.to in TEAM]
+
+
+def test_team_gets_the_booked_email_and_the_receipt(env, team):
+    e = env()
+    e.confirm()
+    mails = team_mail(e)
+    assert sorted((m.to, m.subject) for m in mails) == sorted(
+        (to, s) for to in TEAM for s in ("[Booking] Medeze — Session booked", "[Booking] Medeze — Payment receipt"))
+    booked = next(m for m in mails if "booked" in m.subject)
+    assert "Dr. Asha Rao" in booked.html and "Ravi K" in booked.html and "ravi@example.com" in booked.html
+    assert "Medeze team" in booked.html and "Asia/Kolkata" in booked.html
+    assert all(not m.scheduled_at and not m.attachments for m in mails)      # no reminders, no calendar file
+
+
+def test_client_and_doctor_still_get_theirs_when_the_team_is_copied(env, team):
+    e = env()
+    e.confirm()
+    assert kinds(e) == ["booked:client", "booked:therapist", "receipt:client", "reminder_1h:client",
+                        "reminder_1h:therapist", "reminder_24h:client", "reminder_24h:therapist"]
+    assert {m.to for m in e.email.sent} == {"ravi@example.com", "asha@example.com", *TEAM}
+
+
+def test_nobody_is_copied_when_the_setting_is_empty(env):
+    e = env()
+    e.confirm()
+    assert team_mail(e) == []
+
+
+def test_free_booking_copies_the_team_without_a_receipt(env, team):
+    e = env()
+    e.session["final_amount"] = "0"
+    e.med.responses[ops.VERIFY_PAYMENT] = {"appointmentId": 99, "amount": 0, "free": True, "paymentStatus": "SUCCESS"}
+    e.confirm()
+    assert sorted(m.subject for m in team_mail(e)) == ["[Booking] Medeze — Session booked"] * 2
+
+
+def test_repeating_confirm_does_not_copy_the_team_again(env, team):
+    e = env()
+    e.confirm()
+    n = len(team_mail(e))
+    e.confirm()
+    assert len(team_mail(e)) == n == 4
+
+
+def test_each_team_copy_has_its_own_idempotency_key(env, team):
+    e = env()
+    e.confirm()
+    keys = [m.idempotency_key for m in team_mail(e)]
+    assert len(keys) == len(set(keys)) == 4 and all(SESSION_ID in k and "team-" in k for k in keys)
+
+
+def test_a_failing_team_copy_never_affects_the_other_emails(env, team):
+    e = env()
+    ok = e.email.send
+
+    def send(email):
+        if email.to in TEAM:
+            raise EmailProviderError("Resend 500")
+        return ok(email)
+
+    e.email.send = send
+    assert e.confirm().status == "confirmed"
+    assert len(e.sb.db["email_log"]) == 7 and "sent" in {r["status"] for r in e.sb.db["email_log"]}
+    assert not any(r["status"] == "failed" for r in e.sb.db["email_log"])

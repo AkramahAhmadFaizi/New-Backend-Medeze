@@ -93,3 +93,9 @@ def test_resend_needs_only_the_api_key_not_the_webhook_secret():
         Settings(**BASE, supabase_url="https://abcd.supabase.co", email_provider="resend")
     ok = Settings(**BASE, supabase_url="https://abcd.supabase.co", email_provider="resend", resend_api_key="re_x")
     assert not ok.resend_webhook_secret          # empty/unset: the webhook is simply off
+
+
+def test_admin_copy_list_is_cleaned_up():
+    s = Settings(**BASE, supabase_url="https://abcd.supabase.co", email_admin_copy=" A@x.com ,b@x.com,, ")
+    assert s.email_admin_copy_list == ["a@x.com", "b@x.com"]
+    assert Settings(**BASE, supabase_url="https://abcd.supabase.co", email_admin_copy="").email_admin_copy_list == []

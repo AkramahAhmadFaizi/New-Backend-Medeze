@@ -10,6 +10,7 @@ os.environ.setdefault("MEDISINA_USER_TYPE", "PATIENT")
 os.environ["OTP_TOKEN_SECRET"] = "test-secret-" + "x" * 40
 os.environ["OTP_PROVIDER"] = "fake"
 os.environ["APP_ENV"] = "local"
+os.environ["EMAIL_ADMIN_COPY"] = ""         # the team copy is switched on per test
 os.environ["EMAIL_PROVIDER"] = "fake"       # tests never send real email; a shell value must not leak in
 os.environ["RESEND_API_KEY"] = ""
 os.environ["RESEND_WEBHOOK_SECRET"] = ""

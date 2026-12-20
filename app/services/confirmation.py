@@ -24,7 +24,7 @@ from app.medisina import operations as ops
 from app.medisina.client import MedisinaError, get_medisina
 from app.schemas.payments import BookingConfirm, ConfirmOut
 from app.services import email_templates as tpl
-from app.services.notifications import send_once
+from app.services.notifications import send_direct, send_once
 
 log = logging.getLogger(__name__)
 DEFAULT_TZ = "Asia/Kolkata"                       # India-only for now (OTP allows +91 only)
@@ -38,8 +38,10 @@ def confirm_booking(session_id: UUID, data: BookingConfirm) -> ConfirmOut:
         raise AppError(404, "not_found", "Session not found.")
     session = res.data[0]
 
+    just_confirmed = False
     if session["status"] == "pending_payment":
         _verify_payment(session, data.order_id)
+        just_confirmed = True
         sb.table("sessions").update({"status": "confirmed"}).eq("id", session["id"]).execute()
         # Paid: the coupon reserved at booking (if any) is now used for good.
         (sb.table("coupon_redemptions").update({"status": "used"})
@@ -50,7 +52,7 @@ def confirm_booking(session_id: UUID, data: BookingConfirm) -> ConfirmOut:
 
     start, end = _ts(session["start_at"]), _ts(session["end_at"])
     try:
-        _send_emails(session, start, end)
+        _send_emails(session, start, end, notify_team=just_confirmed)
     except Exception:   # a broken email must never undo (or fail) a paid booking
         log.exception("Emails for session %s failed; call confirm again to retry", session["id"])
     return ConfirmOut(session_id=session["id"], status="confirmed", start_at=start, end_at=end)
@@ -90,7 +92,7 @@ def _ts(v: str) -> datetime:
 
 
 # ------------------------------------------------------------------ emails
-def _send_emails(session: dict, start: datetime, end: datetime) -> None:
+def _send_emails(session: dict, start: datetime, end: datetime, notify_team: bool = False) -> None:
     if get_settings().email_provider == "off":
         return
     therapist = _one("therapists", "id,full_name,email", session["therapist_id"])
@@ -126,6 +128,29 @@ def _send_emails(session: dict, start: datetime, end: datetime) -> None:
             elif at > now:
                 # Too far ahead for Resend's scheduler. A daily job would be needed (not built yet).
                 log.warning("Reminder %s for session %s is >29 days out; not scheduled", kind, session["id"])
+
+    if notify_team:   # only the call that confirmed the booking, so a repeat /confirm never re-sends
+        _copy_to_team(session, therapist, client, client_name, start, free)
+
+
+def _copy_to_team(session: dict, therapist: dict, client: dict, client_name: str,
+                  start: datetime, free: bool) -> None:
+    """The booked email (and the receipt) also go to EMAIL_ADMIN_COPY, in India time."""
+    team = get_settings().email_admin_copy_list
+    if not team:
+        return
+    try:
+        v = dict(recipientName="Medeze team", timezone=DEFAULT_TZ, appointmentType="Video call",
+                 counterpartyName=f"{therapist['full_name']} (client: {client_name}, {client.get('email') or 'no email'})",
+                 startTimeFormatted=start.astimezone(ZoneInfo(DEFAULT_TZ)).strftime("%a, %d %b %Y, %I:%M %p"))
+        kinds = [(tpl.BOOKED, {})] + ([] if free else [(tpl.RECEIPT, {"amount": f"₹{session['final_amount']}"})])
+        for to in team:
+            for kind, extra in kinds:
+                subject, html = tpl.render(kind, **v, **extra)
+                send_direct(to=to, subject=f"[Booking] {subject}", html=html,
+                            idempotency_key=f"session:{session['id']}:team-{kind}:{to}")
+    except Exception:   # a copy for the team must never affect anyone else
+        log.exception("Team copy for session %s failed", session["id"])
 
 
 def _timezones(appointment_id: Optional[int]) -> tuple[str, str]:
