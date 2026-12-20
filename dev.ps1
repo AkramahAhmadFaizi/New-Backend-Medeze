@@ -37,7 +37,7 @@ function Assert-Tools {
     throw "supabase\config.toml is missing. It is committed in the repo: pull the latest dev branch."
   }
   if (-not (Test-Path .\.env)) {
-    throw ".env is missing. Copy .env.example to .env and fill in the MEDISINA_* values (see docs\DEV_ENVIRONMENT.md)."
+    throw ".env is missing. Copy .env.example to .env and fill in the MEDISINA_* values (see docs\dev-environment.md)."
   }
 }
 

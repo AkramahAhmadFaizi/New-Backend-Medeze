@@ -35,5 +35,5 @@ python portal-backend/contract.py check                   # our operations.py vs
 ## Adding a Medisina endpoint to the backend
 1. `python portal-backend/contract.py show "<path>"` to see the method, params and response
 2. `app/medisina/operations.py`: add an `Op(...)` and put it in `ALL_OPS`
-3. `app/schemas/` → `app/services/` → `app/routers/` → `app/main.py` → Postman (same flow as `claude.md`)
+3. `app/schemas/` → `app/services/` → `app/routers/` → `app/main.py` → Postman (same flow as `CLAUDE.md`)
 4. `python portal-backend/contract.py check`

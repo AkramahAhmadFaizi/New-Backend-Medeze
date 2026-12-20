@@ -50,7 +50,7 @@ desktop.ini
 supabase/.branches/
 supabase/.temp/
 
-# ---- Claude Code (personal settings; claude.md IS committed) ----
+# ---- Claude Code (personal settings; CLAUDE.md IS committed) ----
 .claude/settings.local.json
 
 # ---- Medisina contract ----
