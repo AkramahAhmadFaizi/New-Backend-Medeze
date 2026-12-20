@@ -41,6 +41,18 @@ class Settings(BaseSettings):
     twofactor_api_key: Optional[SecretStr] = None
     twofactor_template_name: Optional[str] = None   # DLT template name in the 2Factor dashboard
 
+    # ---- Email (transactional): off = send nothing (safe default), fake = print to the terminal
+    #      (local/tests only), resend = real emails. Production refuses fake. ----
+    email_provider: Literal["off", "fake", "resend"] = "off"
+    resend_api_key: Optional[SecretStr] = None
+    email_from: str = "Medeze <info@medeze.me>"        # the domain must be verified in Resend
+    # Comma-separated addresses that also get the "booked" email (and the receipt) for every new
+    # booking, so the team knows when a booking happens. Empty = nobody.
+    email_admin_copy: str = ""
+    # whsec_... from Resend -> Webhooks. Optional: without it /webhooks/resend is off and bounces
+    # are not tracked, but emails still send.
+    resend_webhook_secret: Optional[SecretStr] = None
+
     # ---- OTP rules ----
     otp_ttl_seconds: int = 600                # code valid for 10 min
     otp_max_sends_per_phone: int = 3          # per phone ...
@@ -113,6 +125,10 @@ class Settings(BaseSettings):
         return (key.get_secret_value().strip() or None) if key else None
 
     @property
+    def email_admin_copy_list(self) -> list[str]:
+        return [a.strip().lower() for a in self.email_admin_copy.split(",") if a.strip()]
+
+    @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
@@ -122,6 +138,11 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must list exact origins (no *) when APP_ENV=production")
         if self.otp_provider == "2factor" and not self.twofactor_api_key:
             raise ValueError("OTP_PROVIDER=2factor needs: TWOFACTOR_API_KEY")
+        if self.email_provider == "resend" and not self.resend_api_key:
+            raise ValueError("EMAIL_PROVIDER=resend needs: RESEND_API_KEY")
+        if self.app_env == "production" and self.email_provider == "fake":
+            raise ValueError("EMAIL_PROVIDER=fake is not allowed when APP_ENV=production "
+                             "(use resend, or off to send no email)")
         if self.app_env == "production" and self.supabase_url.startswith("http://"):
             raise ValueError("APP_ENV=production needs an https SUPABASE_URL")
         if self.app_env == "production" and self.otp_provider == "fake":
