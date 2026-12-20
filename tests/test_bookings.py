@@ -265,12 +265,31 @@ def test_idempotency_key_is_unique_per_booking_and_stable_for_a_retry(env, monke
     assert c.post("/bookings", json=body(), headers={"Idempotency-Key": "x" * 129}).status_code == 422
 
 
-def test_coupon_cannot_leave_less_than_one_rupee(env):
+@pytest.mark.parametrize("amount,discount,expected_final", [
+    ("1500", "300", "1200"),      # normal coupon: untouched
+    ("1500", "1499", "1"),        # exactly 1 rupee left: still paid
+    ("1", "0.20", "0"),           # 0.80 would be left -> free
+    ("1.10", "0.22", "0"),        # 0.88 would be left -> free
+    ("1500", "1499.50", "0"),     # 0.50 left -> free
+    ("1500", "1500", "0"),        # already free
+])
+def test_a_total_below_one_rupee_becomes_free(amount, discount, expected_final):
     from decimal import Decimal
     from app.services import coupons
-    coupons.ensure_payable(Decimal("0"))        # free is fine
-    coupons.ensure_payable(Decimal("1"))        # exactly 1 is fine
-    for bad in ("0.01", "0.99"):
-        with pytest.raises(service.AppError) as e:
-            coupons.ensure_payable(Decimal(bad))
-        assert e.value.status == 422 and e.value.code == "amount_too_small"
+    amount, discount = Decimal(amount), Decimal(discount)
+    adjusted = coupons._free_if_below_minimum(amount, discount)
+    assert amount - adjusted == Decimal(expected_final)
+
+
+def test_coupon_bigger_than_the_price_is_free_never_negative():
+    from decimal import Decimal
+    from datetime import datetime, timezone
+    from uuid import uuid4
+    from app.schemas.coupons import CouponRow
+    from app.services import coupons
+    flat = CouponRow(id=uuid4(), code="FORTESTONLY101", discount_type="flat", discount_value=Decimal("101"),
+                     max_discount=None, min_amount=Decimal("0"), valid_from=datetime.now(timezone.utc),
+                     valid_to=None, max_uses_total=None, max_uses_per_client=1, first_session_only=False,
+                     therapist_id=None, is_active=True)
+    discount = coupons.compute_discount(flat, Decimal("1"))
+    assert discount == Decimal("1.00") and Decimal("1") - discount == 0          # capped at the price
