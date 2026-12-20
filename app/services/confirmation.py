@@ -4,21 +4,31 @@
       1. ask Medisina to verify the Cashfree order (POST /payments/verify)   -> SUCCESS or stop
       2. sessions.status pending_payment -> confirmed                        -> new DB
       3. the coupon reserved at booking (if any) becomes "used"
+      4. emails (booked, receipt, 24h and 1h reminders) to the client and the doctor
 
-Calling it again is safe: once the session is confirmed, nothing is verified or changed again.
+Calling it again is safe: once the session is confirmed, nothing is verified or changed again,
+and every email has a unique key (see notifications.send_once), so nothing goes out twice.
+A failed email is retried by calling confirm again and NEVER un-confirms a paid session.
 """
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from typing import Optional
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.config import get_settings
 from app.db import get_supabase
 from app.errors import AppError
 from app.medisina import operations as ops
-from app.medisina.client import get_medisina
+from app.medisina.client import MedisinaError, get_medisina
 from app.schemas.payments import BookingConfirm, ConfirmOut
+from app.services import email_templates as tpl
+from app.services.notifications import send_once
 
 log = logging.getLogger(__name__)
+DEFAULT_TZ = "Asia/Kolkata"                       # India-only for now (OTP allows +91 only)
+RESEND_MAX_SCHEDULE_AHEAD = timedelta(days=29)    # Resend allows 30; keep a day of slack
 
 
 def confirm_booking(session_id: UUID, data: BookingConfirm) -> ConfirmOut:
@@ -38,8 +48,12 @@ def confirm_booking(session_id: UUID, data: BookingConfirm) -> ConfirmOut:
     elif session["status"] != "confirmed":
         raise AppError(409, "not_confirmable", f"A {session['status']} session cannot be confirmed.")
 
-    return ConfirmOut(session_id=session["id"], status="confirmed",
-                      start_at=_ts(session["start_at"]), end_at=_ts(session["end_at"]))
+    start, end = _ts(session["start_at"]), _ts(session["end_at"])
+    try:
+        _send_emails(session, start, end)
+    except Exception:   # a broken email must never undo (or fail) a paid booking
+        log.exception("Emails for session %s failed; call confirm again to retry", session["id"])
+    return ConfirmOut(session_id=session["id"], status="confirmed", start_at=start, end_at=end)
 
 
 def _verify_payment(session: dict, order_id: str) -> None:
@@ -73,3 +87,69 @@ def _mark_paid(order_id: str) -> None:
 def _ts(v: str) -> datetime:
     dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+
+
+# ------------------------------------------------------------------ emails
+def _send_emails(session: dict, start: datetime, end: datetime) -> None:
+    if get_settings().email_provider == "off":
+        return
+    therapist = _one("therapists", "id,full_name,email", session["therapist_id"])
+    client = _one("clients", "id,first_name,last_name,email", session["client_id"])
+    client_name = " ".join(p for p in (client.get("first_name"), client.get("last_name")) if p) or "there"
+    patient_tz, doctor_tz = _timezones(session.get("medisina_appointment_id"))
+    people = [("client", client.get("email"), client_name, therapist["full_name"], patient_tz),
+              ("therapist", therapist.get("email"), therapist["full_name"], client_name, doctor_tz)]
+    free = Decimal(str(session["final_amount"])) == 0
+    now = datetime.now(timezone.utc)
+
+    for audience, to, recipient, other, tz_name in people:
+        if not to:
+            log.warning("No email on file for the %s of session %s; skipped", audience, session["id"])
+            continue
+        v = dict(recipientName=recipient, counterpartyName=other, timezone=tz_name,
+                 appointmentType="Video call",
+                 startTimeFormatted=start.astimezone(ZoneInfo(tz_name)).strftime("%a, %d %b %Y, %I:%M %p"))
+
+        def go(kind, at=None, attach=None, **extra):
+            subject, html = tpl.render(kind, **v, **extra)
+            send_once(session_id=session["id"], kind=kind, audience=audience, to=to,
+                      subject=subject, html=html, scheduled_at=at, attachments=attach)
+
+        ics = tpl.ics(str(session["id"]), f"Medeze session with {therapist['full_name']}", start, end)
+        go(tpl.BOOKED, attach=[("session.ics", ics)])
+        if audience == "client" and not free:     # nothing was paid on a free booking
+            go(tpl.RECEIPT, amount=f"₹{session['final_amount']}")
+        for kind, lead in ((tpl.REMINDER_24H, timedelta(hours=24)), (tpl.REMINDER_1H, timedelta(hours=1))):
+            at = start - lead
+            if now < at <= now + RESEND_MAX_SCHEDULE_AHEAD:
+                go(kind, at=at)
+            elif at > now:
+                # Too far ahead for Resend's scheduler. A daily job would be needed (not built yet).
+                log.warning("Reminder %s for session %s is >29 days out; not scheduled", kind, session["id"])
+
+
+def _timezones(appointment_id: Optional[int]) -> tuple[str, str]:
+    """(patient's timezone, doctor's timezone) from Medisina's appointment; India if unknown."""
+    patient = doctor = DEFAULT_TZ
+    if appointment_id:
+        try:
+            appt = get_medisina().call(ops.GET_APPOINTMENT, path_params={"id": appointment_id})
+            patient = _valid_tz(appt.get("patientTimezone")) or DEFAULT_TZ
+            doctor = _valid_tz(appt.get("doctorTimezone")) or DEFAULT_TZ
+        except MedisinaError:
+            pass
+    return patient, doctor
+
+
+def _valid_tz(name: Optional[str]) -> Optional[str]:
+    try:
+        return name if name and ZoneInfo(name) else None
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+
+
+def _one(table: str, cols: str, row_id: str) -> dict:
+    res = get_supabase().table(table).select(cols).eq("id", row_id).limit(1).execute()
+    if not res.data:
+        raise AppError(404, "not_found", f"{table[:-1].capitalize()} not found.")
+    return res.data[0]

@@ -60,7 +60,8 @@ def test_partner_key_is_picked_by_environment():
     base = dict(supabase_url="https://abcd.supabase.co", **k)
     assert Settings(**BASE, **base).medisina_partner_key == "dev-key"                       # local -> DEV
     assert Settings(**BASE, **base, app_env="staging").medisina_partner_key == "dev-key"
-    prod = Settings(**BASE, **base, app_env="production", otp_provider="2factor", twofactor_api_key="x")
+    prod = Settings(**BASE, **base, app_env="production", otp_provider="2factor", twofactor_api_key="x",
+                    email_provider="off")
     assert prod.medisina_partner_key == "prod-key"                                          # production -> PROD
 
 
@@ -68,3 +69,27 @@ def test_no_partner_key_means_old_behaviour():
     s = Settings(**BASE, supabase_url="https://abcd.supabase.co", dev_partner_api_key="  ")
     assert s.medisina_partner_key is None                    # blank counts as not set
     assert Settings(**BASE, supabase_url="https://abcd.supabase.co").medisina_partner_key is None
+
+
+# ---- email provider rules ----
+def test_email_is_off_by_default(monkeypatch):
+    monkeypatch.delenv("EMAIL_PROVIDER", raising=False)
+    assert Settings(**BASE, supabase_url="https://abcd.supabase.co").email_provider == "off"
+
+
+PROD = dict(supabase_url="https://abcd.supabase.co", app_env="production",
+            otp_provider="2factor", twofactor_api_key="k")
+
+
+def test_production_allows_email_off_and_resend_but_not_fake():
+    assert Settings(**BASE, **PROD, email_provider="off").email_provider == "off"
+    assert Settings(**BASE, **PROD, email_provider="resend", resend_api_key="re_x").email_provider == "resend"
+    with pytest.raises(ValidationError):
+        Settings(**BASE, **PROD, email_provider="fake")
+
+
+def test_resend_needs_only_the_api_key_not_the_webhook_secret():
+    with pytest.raises(ValidationError):
+        Settings(**BASE, supabase_url="https://abcd.supabase.co", email_provider="resend")
+    ok = Settings(**BASE, supabase_url="https://abcd.supabase.co", email_provider="resend", resend_api_key="re_x")
+    assert not ok.resend_webhook_secret          # empty/unset: the webhook is simply off
