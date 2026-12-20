@@ -1,4 +1,4 @@
-# Local only. Two ways to run (see docs/DEV_ENVIRONMENT.md):
+# Local only. Two ways to run (see docs/dev-environment.md):
 #   Cloud DB mode:  docker compose up --build        -> API uses the shared Supabase from .env
 #   Local DB mode:  .\dev.ps1 setup / .\dev.ps1 up   -> .env.docker points the API at LOCAL Supabase
 # Secrets come from .env / .env.docker (both git-ignored); they are NOT baked into the image.

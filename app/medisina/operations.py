@@ -55,7 +55,7 @@ CANCEL_APPOINTMENT = Op("DELETE", "/appointments/{id}")
 # ---- Payments ----
 # Body {"orderId"}; returns paymentStatus (PENDING/SUCCESS/FAILED/...), amount, and free:true
 # for free orders (answered from Medisina's DB). On SUCCESS the old backend moves the
-# appointment to SCHEDULED (see DATABASE_SYNC.md).
+# appointment to SCHEDULED (see docs/20261124_database-sync_mohdumar178.md).
 VERIFY_PAYMENT = Op("POST", "/payments/verify")
 # Body {"appointmentId"} (+ "amount" and header X-Partner-Key for partners: the price after OUR
 # coupon; 0 = free booking, else 1..first-visit fee). Returns orderId + paymentSessionId (what
