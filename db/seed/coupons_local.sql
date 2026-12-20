@@ -24,6 +24,11 @@ insert into public.coupons
 values
   -- 20% off, capped at 250
   ('WELCOME20', 'percent', 20,  250,  0,    now() - interval '1 day', null, null, 1, true,  'seed'),
+  -- same as WELCOME20 (once per person) but NOT limited to a first session
+  ('FIRST20',   'percent', 20,  250,  0,    now() - interval '1 day', null, null, 1, true,  'seed'),
+  -- bigger than any price: the discount is capped at the price, so the booking is free (never negative).
+  -- Local test data only. Do not create this on a live database without a therapist restriction.
+  ('FORTESTONLY101', 'flat', 101, null, 0,  now() - interval '1 day', null, null, 50, true, 'seed'),
   -- 200 off, only on amounts >= 1000
   ('FLAT200',   'flat',    200, null, 1000, now() - interval '1 day', null, null, 1, true,  'seed'),
   -- expired yesterday
