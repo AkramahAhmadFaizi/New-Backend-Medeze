@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.errors import register_error_handlers
 from app.medisina.client import close_medisina
-from app.routers import auth, bookings, clients, coupons, doctors, health, specialties, otp, webhooks
+from app.routers import auth, bookings, clients, coupons, doctors, health, internal, specialties, otp, webhooks
 
 log = logging.getLogger("uvicorn.error")   # the logger Render shows
 
@@ -27,9 +27,18 @@ def warn_if_emails_are_off(s) -> None:
                     "and RESEND_API_KEY to turn them on.")
 
 
+def warn_if_cron_secret_missing(s) -> None:
+    """Without CRON_SECRET the timer route is off, so a paid booking whose browser closed before
+    /confirm is never fixed by the safety net."""
+    if s.app_env == "production" and not (s.cron_secret and s.cron_secret.get_secret_value()):
+        log.warning("CRON_SECRET is not set: POST /internal/reconcile is off, so paid bookings whose "
+                    "browser closed early are not recovered by the timer.")
+
+
 settings = get_settings()  # fail fast at startup if .env is missing or wrong
 warn_if_partner_key_missing(settings)
 warn_if_emails_are_off(settings)
+warn_if_cron_secret_missing(settings)
 
 # No public API docs in production.
 _docs = {} if settings.app_env != "production" else dict(docs_url=None, redoc_url=None, openapi_url=None)
@@ -52,3 +61,4 @@ app.include_router(coupons.router)
 app.include_router(otp.router)
 app.include_router(auth.router)
 app.include_router(webhooks.router)
+app.include_router(internal.router)

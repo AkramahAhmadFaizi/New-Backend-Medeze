@@ -82,13 +82,24 @@ class FakeTable:
         self.filters.append((k, values, "in"))
         return self
 
-    def limit(self, _):
+    def lt(self, k, v):
+        self.filters.append((k, v, "lt"))
+        return self
+
+    def order(self, col, desc=False):
+        self._order = (col, desc)
+        return self
+
+    def limit(self, n):
+        self._limit = n
         return self
 
     def _rows(self):
         def ok(r, k, v, eq):
             if eq == "in":
                 return r.get(k) in v
+            if eq == "lt":
+                return str(r.get(k)) < str(v)
             return (str(r.get(k)) == str(v)) == eq
         return [r for r in self.db[self.name] if all(ok(r, *f) for f in self.filters)]
 
@@ -100,9 +111,14 @@ class FakeTable:
             self.db[self.name].append(row)
             return Result([row])
         rows = self._rows()
+        if getattr(self, "_order", None):
+            col, desc = self._order
+            rows = sorted(rows, key=lambda r: str(r.get(col)), reverse=desc)
         if self.op == "update":
             for r in rows:
                 r.update(self.payload)
+        if getattr(self, "_limit", None) is not None and self.op == "select":
+            rows = rows[: self._limit]
         return Result([dict(r) for r in rows], count=len(rows))
 
 

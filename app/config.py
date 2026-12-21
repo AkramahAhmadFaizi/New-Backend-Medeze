@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     # are not tracked, but emails still send.
     resend_webhook_secret: Optional[SecretStr] = None
 
+    # Shared secret for POST /internal/reconcile (called by the timer, see services/reconcile.py).
+    # Unset = that route answers 404 (switched off).
+    cron_secret: Optional[SecretStr] = None
+
     # ---- OTP rules ----
     otp_ttl_seconds: int = 600                # code valid for 10 min
     otp_max_sends_per_phone: int = 3          # per phone ...

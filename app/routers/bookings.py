@@ -5,13 +5,13 @@ caller's own booking (the client's phone must be the phone that logged in)."""
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, status
 
 from app.deps import require_phone_token
 from app.schemas.bookings import BookingCreate, BookingOut
 from app.schemas.payments import BookingConfirm, ConfirmOut, PaymentOrderOut
 from app.services import bookings as service
-from app.services import clients, confirmation, payments
+from app.services import clients, confirmation, payments, reconcile
 from app.tokens import PhoneClaims
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
@@ -37,11 +37,15 @@ def get_booking(session_id: UUID, claims: PhoneClaims = Depends(require_phone_to
 
 
 @router.post("/{session_id}/confirm", response_model=ConfirmOut)
-def confirm_booking(session_id: UUID, body: BookingConfirm,
+def confirm_booking(session_id: UUID, body: BookingConfirm, background: BackgroundTasks,
                     claims: PhoneClaims = Depends(require_phone_token)):
-    """After payment: verify it with Medisina and confirm the session. Safe to call again."""
+    """After payment: verify it with Medisina, confirm the session and send the emails right away.
+    Safe to call again. After answering, the same check the timer runs is done once in the
+    background (volumes are small), so any other stuck booking is fixed immediately too."""
     service.assert_session_owner(session_id, claims.phone)
-    return confirmation.confirm_booking(session_id, body)
+    out = confirmation.confirm_booking(session_id, body)
+    background.add_task(reconcile.sweep_quietly)
+    return out
 
 
 @router.post("/{session_id}/payment-order", response_model=PaymentOrderOut)

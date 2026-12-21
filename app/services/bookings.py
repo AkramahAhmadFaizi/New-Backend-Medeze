@@ -189,6 +189,16 @@ def _book_slot(therapist_id: str, start: datetime, end: datetime) -> str:
     ).execute().data[0]["id"]
 
 
+def expire_session(session: dict) -> None:
+    """The Medisina hold is gone and nobody paid: cancel the session, give the coupon back and
+    reopen the slot. (Medisina already cancelled the appointment, so we do not call it.)"""
+    sb = get_supabase()
+    sb.table("sessions").update({"status": "cancelled"}).eq("id", session["id"]).execute()
+    coupons.release(str(session["id"]))
+    if session.get("slot_id"):
+        sb.table("therapist_slots").update({"status": "open"}).eq("id", session["slot_id"]).execute()
+
+
 def _rollback(appointment_id: int, slot_id: Optional[str], session_id: Optional[str] = None) -> None:
     """Undo what we did. Never raises: the original error is what the caller needs."""
     if session_id:  # session row written but a later step (coupon) failed
