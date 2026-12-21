@@ -1060,6 +1060,43 @@
               }
             }
           ]
+        },
+        {
+          "name": "5. Resend webhook (unsigned -> 401, or 404 when the secret is not set)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/webhooks/resend",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "webhooks",
+                "resend"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"email.delivered\",\n  \"data\": { \"email_id\": \"abc\", \"to\": [\"a@example.com\"] }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejects unsigned call', () => pm.expect([401, 404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -1142,6 +1179,46 @@
                   "const b = pm.response.json();",
                   "pm.test('discount 200', () => pm.expect(b.discount_amount).to.eql('200.00'));",
                   "pm.test('final 1300', () => pm.expect(b.final_amount).to.eql('1300.00'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Coupon bigger than the price -> free booking (FORTESTONLY101)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/coupons/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "coupons",
+                "check"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"FORTESTONLY101\",\n  \"client_id\": \"{{coupon_client_id}}\",\n  \"amount\": \"1.00\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('discount is capped at the price', () => pm.expect(b.discount_amount).to.eql('1.00'));",
+                  "pm.test('total is 0 (free booking), never negative', () => pm.expect(b.final_amount).to.eql('0.00'));"
                 ]
               }
             }

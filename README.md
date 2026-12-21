@@ -98,7 +98,7 @@ pytest -v
   down -> 502 `medisina_unreachable`; slow -> 504 `medisina_timeout`.
 
 ## Run in Docker (local)
-Full guide: [`docs/DEV_ENVIRONMENT.md`](docs/DEV_ENVIRONMENT.md).
+Full guide: [`docs/dev-environment.md`](docs/dev-environment.md).
 ```
 .\dev.ps1 setup      # first time: local Supabase + migrations + seed + API
 .\dev.ps1 up         # every day

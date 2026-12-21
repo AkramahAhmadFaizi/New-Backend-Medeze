@@ -140,3 +140,37 @@ def test_db_limit_trigger_maps_to_422_and_cancels_session(db):
     assert e.value.code == "coupon_exhausted"
     assert sb.db["sessions"][0]["status"] == "cancelled"
     assert ops.CANCEL_APPOINTMENT in med.ops_called()
+
+
+# ---- a total below 1 rupee becomes a free booking ----
+FORTEST101 = {**WELCOME20, "id": str(uuid4()), "code": "FORTESTONLY101", "discount_type": "flat",
+              "discount_value": "101", "max_discount": None, "max_uses_per_client": 50}
+
+
+def test_coupon_bigger_than_the_fee_makes_a_free_booking(db):
+    sb, med = db
+    sb.db["coupons"].append(dict(FORTEST101))
+    med.responses[ops.GET_APPOINTMENT] = {"fee": 1}            # the Rs 1 test doctor
+    out = book(coupon_code="fortestonly101")
+    assert (out.list_price, out.discount_amount, out.final_amount) == (Decimal("1"), Decimal("1"), Decimal("0"))
+    assert Decimal(sb.db["sessions"][0]["final_amount"]) == 0   # never negative
+    assert sb.db["coupon_redemptions"][0]["discount_amount"] == "1.00"
+
+
+def test_percent_coupon_that_leaves_under_a_rupee_makes_a_free_booking(db):
+    sb, med = db
+    med.responses[ops.GET_APPOINTMENT] = {"fee": 1}            # 20% of 1 leaves 0.80 -> free
+    out = book(coupon_code="welcome20")
+    assert out.final_amount == Decimal("0") and out.discount_amount == Decimal("1")
+
+
+def test_check_endpoint_shows_free_for_a_tiny_total(db):
+    sb, _ = db
+    sb.db["coupons"].append(dict(FORTEST101))
+    app = FastAPI()
+    register_error_handlers(app)
+    app.include_router(coupons_router.router)
+    r = TestClient(app).post("/coupons/check", json={"code": "FORTESTONLY101", "client_id": CLIENT_ID,
+                                                     "amount": "1"})
+    assert r.status_code == 200, r.text
+    assert r.json()["final_amount"] == "0.00" and r.json()["discount_amount"] == "1.00"

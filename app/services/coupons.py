@@ -116,21 +116,20 @@ def validate(code: str, client_id: str, amount: Decimal,
     if _active_redemptions(coupon_id, client_id) >= coupon.max_uses_per_client:
         raise _reject("client_limit_reached", "You have already used this coupon.")
 
-    return coupon, compute_discount(coupon, amount.quantize(CENT))
+    amount = amount.quantize(CENT)
+    return coupon, _free_if_below_minimum(amount, compute_discount(coupon, amount))
 
 
-def ensure_payable(final_amount: Decimal) -> None:
-    """Cashfree cannot charge less than 1 rupee: a total is either 0 (free) or at least 1."""
-    if 0 < final_amount < MIN_PAID:
-        raise _reject("amount_too_small",
-                      "This coupon would leave less than 1 rupee to pay. Please use a different coupon.")
+def _free_if_below_minimum(amount: Decimal, discount: Decimal) -> Decimal:
+    """Cashfree cannot charge less than 1 rupee, so a total is either 0 (free) or at least 1.
+    If a coupon would leave less than 1 rupee, it makes the booking free instead."""
+    return amount if 0 < amount - discount < MIN_PAID else discount
 
 
 def check_coupon(data: CouponCheck) -> CouponCheckOut:
     amount = data.amount.quantize(CENT)
     coupon, discount = validate(data.code, str(data.client_id), amount,
                                 _therapist_for_doctor(data.doctor_id))
-    ensure_payable(amount - discount)
     return CouponCheckOut(
         code=coupon.code,
         discount_type=coupon.discount_type,

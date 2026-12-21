@@ -7,7 +7,7 @@ Medisina (old DB) is the source of truth for availability, so it goes first:
   4. upsert therapist, slot (booked), insert session -> new DB
      (+ coupon: re-checked on Medisina's fee, use recorded in coupon_redemptions)
 If step 4 fails, the Medisina appointment is cancelled so the databases never
-disagree. The shared key is therapists.medisina_doctor_id (see DATABASE_SYNC.md).
+disagree. The shared key is therapists.medisina_doctor_id (see docs/20261124_database-sync_mohdumar178.md).
 """
 import hashlib
 import logging
@@ -72,7 +72,6 @@ def create_booking(data: BookingCreate, idempotency_key: Optional[str] = None) -
                                "This session has no fee set, so a coupon cannot be applied.")
             coupon, discount = coupons.validate(data.coupon_code, str(data.client_id),
                                                 fee, str(therapist["id"]))
-            coupons.ensure_payable(fee - discount)
 
         slot_id = _book_slot(therapist["id"], t_start, t_end)
         row = sb.table("sessions").insert({

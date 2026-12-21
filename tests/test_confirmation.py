@@ -7,10 +7,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.errors import register_error_handlers
+from app.integrations.email_provider import FakeEmailProvider
 from app.medisina import operations as ops
 from app.routers import bookings as bookings_router
 from app.schemas.payments import BookingConfirm
-from app.services import confirmation
+from app.services import confirmation, notifications
 from tests.test_bookings import FakeMedisina, FakeSupabase
 
 SESSION_ID = str(uuid4())
@@ -20,6 +21,9 @@ START = datetime.now(timezone.utc) + timedelta(days=3)
 class Sb(FakeSupabase):
     def __init__(self):
         super().__init__()
+        self.db.update({"email_log": [], "email_suppressions": []})
+        self.db["clients"] = [{"id": "c1", "first_name": "Ravi", "last_name": "K", "email": "ravi@example.com"}]
+        self.db["therapists"] = [{"id": "t1", "full_name": "Dr. Asha Rao", "email": "asha@example.com"}]
         self.db["coupon_redemptions"] = [{"session_id": SESSION_ID, "status": "reserved"}]
         self.db["payments"] = [{"session_id": SESSION_ID, "gateway_order_id": "ord_1", "status": "created"}]
         self.db["sessions"] = [{
@@ -30,12 +34,15 @@ class Sb(FakeSupabase):
 
 class Env:
     def __init__(self, monkeypatch, pay=None):
-        self.sb = Sb()
+        self.sb, self.email = Sb(), FakeEmailProvider()
         self.med = FakeMedisina({
             ops.VERIFY_PAYMENT: pay or {"transactionId": 1, "appointmentId": 99, "amount": 1500,
-                                        "paymentStatus": "SUCCESS"}})
-        monkeypatch.setattr(confirmation, "get_supabase", lambda: self.sb)
+                                        "paymentStatus": "SUCCESS"},
+            ops.GET_APPOINTMENT: {"patientTimezone": "Asia/Kolkata", "doctorTimezone": "Asia/Kolkata"}})
+        for mod in (confirmation, notifications):
+            monkeypatch.setattr(mod, "get_supabase", lambda: self.sb)
         monkeypatch.setattr(confirmation, "get_medisina", lambda: self.med)
+        monkeypatch.setattr(notifications, "get_email_provider", lambda: self.email)
 
     def confirm(self):
         return confirmation.confirm_booking(SESSION_ID, BookingConfirm(order_id="ord_1"))
